@@ -233,6 +233,11 @@ class ThemePackage:
                 if key == _IMAGE_KEY and value != "none":
                     value = f'url("/api/theme-packages/image/{self.info["sha256"]}/{value}")'
                 declarations.append(f"{key}:{value}")
+            # Single source of truth for the "extra glass effects" state: the
+            # frontend gates the WebGL tier on this marker in addition to the
+            # glass theme itself, so an inactive theme (no active.css at all)
+            # or effects toggled off both keep the stock rendering path.
+            declarations.append(f"--nts-theme-effects:{1 if effects_enabled else 0}")
             if "--nts-chat-opacity" in palette:
                 declarations.append("--neko-chat-opacity-factor:var(--nts-chat-opacity)!important")
             if "--nts-chat-bg" in palette and "--nts-ai-bubble-text" in palette:
@@ -882,6 +887,35 @@ class ThemePackageStore:
 
     def active(self) -> ThemePackage | None:
         return self.active_selection()[0]
+
+    def webgl_enabled(self) -> bool:
+        """Read the cross-partition Liquid Glass preference (default: on)."""
+        try:
+            return (self.root / "webgl").read_text(encoding="ascii").strip() != "0"
+        except (OSError, UnicodeError):
+            return True
+
+    def webgl_configured(self) -> bool:
+        """Whether a Liquid Glass preference has been persisted yet."""
+        try:
+            return (self.root / "webgl").read_text(encoding="ascii").strip() in {"0", "1"}
+        except (OSError, UnicodeError):
+            return False
+
+    def set_webgl_enabled(self, enabled: bool) -> None:
+        with _store_lock:
+            atomic_write_text(self.root / "webgl", "1" if enabled else "0")
+
+    def migrate_webgl_enabled(self, enabled: bool) -> None:
+        """Persist a legacy partition preference only while still unconfigured.
+
+        The check and write share the normal settings lock so two tabs racing
+        to migrate cannot overwrite a choice that won between their GET/PUT.
+        """
+        with _store_lock:
+            if self.webgl_configured():
+                raise ThemePackageError("changed")
+            atomic_write_text(self.root / "webgl", "1" if enabled else "0")
 
     def set_active_package(self, digest: str | None, effects_enabled: bool = False) -> None:
         with _store_lock:
