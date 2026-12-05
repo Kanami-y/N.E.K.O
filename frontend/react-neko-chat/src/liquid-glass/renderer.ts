@@ -317,7 +317,22 @@ void main(){
 interface ProgramBundle {
   p: WebGLProgram;
   uniforms: Record<string, WebGLUniformLocation | null>;
+  position: number;
 }
+
+const LENS_RANK: Record<string, number> = {
+  panel: 2, dock: 3, small: 4, selected: 6, free: 7, menu: 8,
+};
+
+const LENS_TINT: Record<string, number> = {
+  panel: 0.14, dock: 0.095, small: 0.12, selected: 0.19, free: 0.012, menu: 0.60,
+};
+
+const REST_OPTIC: OpticMotion = { bend: [0, 0], pressure: 0, energy: 0 };
+const ANIMATION_SAFE_PROPERTIES = new Set([
+  'opacity', 'transform', 'translate', 'rotate', 'scale', 'filter',
+  'backdropFilter', 'clipPath', 'offset', 'computedOffset', 'easing', 'composite',
+]);
 
 interface Geometry {
   el: Element;
@@ -393,6 +408,13 @@ interface PixelRect {
   top: number;
 }
 
+interface ClipRect {
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+}
+
 function unionRect(a: PixelRect | null, b: PixelRect): PixelRect {
   if (!a) return { ...b };
   return {
@@ -441,7 +463,7 @@ function program(gl: WebGL2RenderingContext, fragment: string): ProgramBundle {
       uniforms[u.name] = gl.getUniformLocation(p, u.name);
     }
     complete = true;
-    return { p, uniforms };
+    return { p, uniforms, position: gl.getAttribLocation(p, 'aPosition') };
   } finally {
     if (vs) gl.deleteShader(vs);
     if (fs) gl.deleteShader(fs);
@@ -494,6 +516,8 @@ export class GlassRenderer {
   destroyed = false;
   animatingUntil = 0;
   geometryAnimationUntil = 0;
+  geometryAnimationFullScan = false;
+  private animationTargets = new Set<Element>();
   reducedMotion: boolean;
   gl: WebGL2RenderingContext | null = null;
   suspended = true;
@@ -503,6 +527,8 @@ export class GlassRenderer {
   dpr = 1;
   private hasPointer = false;
   private pointerEventSeen = false;
+  private stageRect: DOMRect | null = null;
+  private stageRectDirty = true;
   private lossTimes: number[] = [];
   /** Generation of the current intentional loss request. Delayed browser
    * events carry the generation in which they were queued. */
@@ -533,9 +559,25 @@ export class GlassRenderer {
   private opticsActive = false;
   private emission: [number, number, number] = [0.32, 0.73, 0.51];
   private motionQuery: MediaQueryList;
+  private animationNeedsFullScan(target: Element): boolean {
+    const animations = target.getAnimations?.() ?? [];
+    if (!animations.length) return true;
+    for (const animation of animations) {
+      const effect = animation.effect;
+      if (!effect || !('getKeyframes' in effect) || typeof effect.getKeyframes !== 'function') return true;
+      for (const frame of effect.getKeyframes()) {
+        for (const property of Object.keys(frame)) {
+          if (!ANIMATION_SAFE_PROPERTIES.has(property)) return true;
+        }
+      }
+    }
+    return false;
+  }
   private noteEntryAnimation = (event: Event) => {
     const target = event.target;
-    if (!(target instanceof Element) || !target.closest('[data-glass]')) return;
+    if (!(target instanceof Element)) return;
+    const fullScan = this.animationNeedsFullScan(target);
+    if (!target.closest('[data-glass]') && !target.querySelector('[data-glass]') && !fullScan) return;
     const styles = getComputedStyle(target);
     const durations = styles.animationDuration.split(',').map(cssTimeMs);
     const iterations = styles.animationIterationCount.split(',').map(value => value.trim());
@@ -547,19 +589,42 @@ export class GlassRenderer {
       duration = Math.max(duration, durations[i]);
     }
     if (duration <= 0) return;
+    if (fullScan) {
+      this.geometryAnimationFullScan = true;
+      this.invalidate(0, true);
+    } else {
+      this.collectAnimationTargets(target);
+      for (const el of this.animationTargets) this.rectTargets.add(el);
+      this.rectDirty = true;
+      this.invalidate(0, false);
+    }
     this.geometryAnimationUntil = Math.max(
       this.geometryAnimationUntil,
       performance.now() + Math.min(duration + 50, 2000),
     );
-    this.invalidate(0, true);
+    this.invalidate(0, false);
   };
   private finishEntryAnimation = (event: Event) => {
     const target = event.target;
-    if (!(target instanceof Element) || !target.closest('[data-glass]')) return;
+    if (!(target instanceof Element)) return;
+    const fullScan = this.animationNeedsFullScan(target);
+    if (!target.closest('[data-glass]') && !target.querySelector('[data-glass]') && !fullScan) return;
     // CSS has applied its final keyframe (or removed a cancelled animation).
     // Refresh once more so the cache cannot retain the last animated box.
-    this.invalidate(0, true);
+    if (fullScan) {
+      this.invalidate(0, true);
+    } else {
+      this.collectAnimationTargets(target);
+      for (const el of this.animationTargets) this.rectTargets.add(el);
+      this.rectDirty = true;
+      this.invalidate(0, false);
+    }
   };
+  private collectAnimationTargets(target: Element): void {
+    const own = target.closest('[data-glass]');
+    if (own) this.animationTargets.add(own);
+    for (const el of target.querySelectorAll('[data-glass]')) this.animationTargets.add(el);
+  }
   private styleSignatures = new WeakMap<Element, string>();
   /** Jelly-only transform updates refresh those elements instead of rescanning
    * every lens in a long chat history. */
@@ -592,12 +657,13 @@ export class GlassRenderer {
     canvas.dataset.nekoLgState = 'idle';
     stage.classList.add('neko-lg-fallback');
     this.resizeObserver = new ResizeObserver(() => {
-      const rect = stage.getBoundingClientRect();
+      this.stageRectDirty = true;
+      const rect = this.getStageRect();
       // A nonzero layout is not enough to reacquire the GPU: an offscreen
       // stage must wait for its IntersectionObserver lease to become active.
       if (rect.width > 0 && rect.height > 0 && this.suspended && this.gpuLease?.active) this.resumeGPU();
-      this.resize();
-      this.invalidate(150);
+      const resized = this.resize();
+      if (rect.width > 0 && rect.height > 0) this.invalidate(resized ? 150 : 0, true);
     });
     this.resizeObserver.observe(stage);
     this.mutationObserver = new MutationObserver(records => {
@@ -621,7 +687,10 @@ export class GlassRenderer {
             }
             this.styleSignatures.set(record.target, signature);
           }
-          geometryChanged = true;
+          const opticsOnly = record.attributeName === 'data-message-status'
+            || record.attributeName === 'data-lg-progress'
+            || record.attributeName === 'data-lg-streaming';
+          if (!opticsOnly) geometryChanged = true;
           // A row leaving the 'streaming' state just finished filling in:
           // remember the moment so the lens pass can flash its bubble full.
           if (record.attributeName === 'data-message-status' && record.oldValue === 'streaming') {
@@ -682,7 +751,7 @@ export class GlassRenderer {
     this.intersectionObserver.observe(stage);
     const signal = this.abort.signal;
     stage.addEventListener('pointermove', e => {
-      const r = stage.getBoundingClientRect();
+      const r = this.getStageRect();
       this.pointer.x = (e.clientX - r.left) * this.dpr;
       this.pointer.y = (r.height - e.clientY + r.top) * this.dpr;
       if (!this.pointerEventSeen) {
@@ -695,7 +764,15 @@ export class GlassRenderer {
     stage.addEventListener('pointerup', () => this.invalidate(650, false), { signal, passive: true });
     // Scroll does not bubble, so capture it at the stage. Descendant overflow
     // viewports otherwise leave cached lens rectangles at their old positions.
-    stage.addEventListener('scroll', () => this.invalidate(), { capture: true, signal, passive: true });
+    stage.addEventListener('scroll', () => {
+      this.stageRectDirty = true;
+      this.invalidate();
+    }, { capture: true, signal, passive: true });
+    window.addEventListener('scroll', () => {
+      // Ancestor scrolling moves the stage without changing lens-local
+      // geometry; only the pointer coordinate origin needs refreshing.
+      this.stageRectDirty = true;
+    }, { capture: true, passive: true, signal });
     // CSS entry animations change the lens rectangle and opacity without
     // mutating DOM attributes. Keep geometry live until finite animations
     // settle; animationiteration extends the window for multi-run entrances.
@@ -706,6 +783,7 @@ export class GlassRenderer {
     window.addEventListener('neko-ui-opacity-changed', this.refreshOpacity, { signal });
     window.addEventListener('storage', this.refreshOpacity, { signal });
     window.addEventListener('resize', () => {
+      this.stageRectDirty = true;
       this.resize();
       this.invalidate(300);
     }, { signal, passive: true });
@@ -846,6 +924,9 @@ export class GlassRenderer {
     if (this.destroyed) return;
     this.suspended = true;
     this.resumePending = false;
+    this.geometryAnimationUntil = 0;
+    this.geometryAnimationFullScan = false;
+    this.animationTargets.clear();
     const alreadyLost = !!this.gl?.isContextLost();
     this.lossGeneration++;
     this.lossObserved = alreadyLost;
@@ -885,6 +966,12 @@ export class GlassRenderer {
       if (!vao) throw new Error('Vertex array allocation failed');
       this.vao = vao;
       gl.bindVertexArray(this.vao);
+      // Attribute state is VAO state: install it once per linked program rather
+      // than resolving and rebinding it for every lens on every frame.
+      for (const bundle of Object.values(this.programs)) {
+        gl.enableVertexAttribArray(bundle.position);
+        gl.vertexAttribPointer(bundle.position, 2, gl.FLOAT, false, 0, 0);
+      }
       this.textures = {};
       this.textures.art = this.makeTexture();
       this.textures.scene = this.makeTexture();
@@ -936,14 +1023,14 @@ export class GlassRenderer {
     return t;
   }
 
-  resize(): void {
+  resize(): boolean {
     // ResizeObserver can deliver after context loss or teardown.
     const gl = this.gl;
-    if (this.destroyed || this.suspended || this.lost || !gl || gl.isContextLost()) return;
-    const rect = this.stage.getBoundingClientRect();
+    if (this.destroyed || this.suspended || this.lost || !gl || gl.isContextLost()) return false;
+    const rect = this.getStageRect();
     if (rect.width <= 0 || rect.height <= 0) {
       this.suspendGPU();
-      return;
+      return false;
     }
     // Many lenses multiply fragment work. Keep the high-DPI tier for normal
     // pages, but step down before large chat histories turn the GPU lease
@@ -963,7 +1050,7 @@ export class GlassRenderer {
     const width = Math.max(1, Math.round(rect.width * this.dpr));
     const height = Math.max(1, Math.round(rect.height * this.dpr));
     const sizeChanged = width !== this.width || height !== this.height;
-    if (!sizeChanged && !dprChanged) return;
+    if (!sizeChanged && !dprChanged) return false;
     if (sizeChanged) {
       this.width = width;
       this.height = height;
@@ -978,7 +1065,7 @@ export class GlassRenderer {
           // degrade to the CSS glass instead.
           console.warn('Liquid glass framebuffer incomplete; falling back to CSS glass.');
           this.suspendGPU();
-          return;
+          return false;
         }
       }
     }
@@ -988,10 +1075,12 @@ export class GlassRenderer {
     // its device-pixel details match the new scale even without an FBO resize.
     this.setScene(this.settings.scene);
     this.rectDirty = true;
+    return true;
   }
 
   setScene(name: string): void {
     this.settings.scene = name;
+    this.stageRectDirty = true;
     const gl = this.gl;
     if (this.destroyed || this.suspended || !gl || gl.isContextLost()) return;
     const art = document.createElement('canvas');
@@ -1009,25 +1098,29 @@ export class GlassRenderer {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    this.invalidate();
+    this.refreshMaterial();
+    this.invalidate(0, false);
   }
 
   set(next: Partial<GlassSettings>): void {
     const previousScene = this.settings.scene;
     Object.assign(this.settings, next);
+    this.stageRectDirty = true;
     if (next.scene && (next.scene !== previousScene || this.artwork)) this.setScene(next.scene);
-    this.invalidate(400);
+    else this.refreshMaterial();
+    this.invalidate(0, false);
   }
 
   setMotionSource(source: MotionSource): void {
     this.motionSource = source;
-    this.invalidate();
+    this.invalidate(0, false);
   }
 
   invalidate(duration = 0, geometry = true): void {
     if (this.destroyed || this.suspended || this.lost) return;
     this.dirty = true;
     if (geometry) {
+      this.stageRectDirty = true;
       this.rectDirty = true;
       this.fullGeometryDirty = true;
       this.rectTargets.clear();
@@ -1050,10 +1143,26 @@ export class GlassRenderer {
     this.invalidate(0, false);
   };
 
+  private refreshMaterial = (): void => {
+    this.emission = [...(this.settings.emission
+      ?? parseEmission(getComputedStyle(this.stage).getPropertyValue('--lg-emission'))
+      ?? DEFAULT_EMISSION)];
+    this.readWindowOpacity();
+  };
+
+  private getStageRect(): DOMRect {
+    if (!this.stageRect || this.stageRectDirty || performance.now() < this.geometryAnimationUntil) {
+      this.stageRect = this.stage.getBoundingClientRect();
+      this.stageRectDirty = false;
+    }
+    return this.stageRect;
+  }
+
   private readGeometry(forceFull = false): void {
-    const stage = this.stage.getBoundingClientRect();
+    const stage = this.getStageRect();
     const s = this.dpr;
-    const targeted = !forceFull && !this.fullGeometryDirty && this.rectTargets.size > 0;
+    const full = forceFull || this.fullGeometryDirty;
+    const targeted = !full && this.rectTargets.size > 0;
     const retained = targeted ? this.geometry.filter(item => !this.rectTargets.has(item.el)) : [];
     const candidates = targeted
       ? [...this.rectTargets]
@@ -1061,37 +1170,47 @@ export class GlassRenderer {
     this.rectTargets.clear();
     // Material fields come from the parsed theme package. The CSS custom
     // property remains a backward-compatible fallback for older themes.
-    this.emission = [...(this.settings.emission
-      ?? parseEmission(getComputedStyle(this.stage).getPropertyValue('--lg-emission'))
-      ?? DEFAULT_EMISSION)];
-    this.readWindowOpacity();
+    if (full) this.refreshMaterial();
     const matrices = new Map<Element, DOMMatrix>();
+    const styles = new Map<Element, CSSStyleDeclaration>();
+    const opacities = new Map<Element, number>();
+    const clips = new Map<Element, ClipRect>();
+    const depths = new Map<Element, number>();
+    const identity = new DOMMatrix();
+    const styleFor = (el: Element): CSSStyleDeclaration => {
+      const cached = styles.get(el);
+      if (cached) return cached;
+      const computed = getComputedStyle(el);
+      styles.set(el, computed);
+      return computed;
+    };
     const transformFor = (el: Element | null): DOMMatrix => {
-      if (!el || el === this.stage) return new DOMMatrix();
+      if (!el || el === this.stage) return identity;
       const cached = matrices.get(el);
       if (cached) return cached;
-      const transform = getComputedStyle(el).transform;
-      const own = transform === 'none' ? new DOMMatrix() : new DOMMatrix(transform);
+      const transform = styleFor(el).transform;
+      const own = transform === 'none' ? identity : new DOMMatrix(transform);
       own.e = 0;
       own.f = 0;
       const total = transformFor(el.parentElement).multiply(own);
       matrices.set(el, total);
       return total;
     };
-    const rank: Record<string, number> = {
-      panel: 2, dock: 3, small: 4, selected: 6, free: 7, menu: 8,
-    };
     const depth = (el: Element): number => {
-      let value = 0;
-      for (let parent = el.parentElement; parent && parent !== this.stage; parent = parent.parentElement) {
-        if ((parent as HTMLElement).dataset?.glass) value++;
-      }
+      const cached = depths.get(el);
+      if (cached !== undefined) return cached;
+      if (el === this.stage) return 0;
+      const parent = el.parentElement;
+      const value = parent ? depth(parent) + ((parent as HTMLElement).dataset?.glass ? 1 : 0) : 0;
+      depths.set(el, value);
       return value;
     };
-    const clipFor = (el: Element) => {
+    const clipFor = (el: Element): ClipRect => {
+      const cached = clips.get(el);
+      if (cached) return cached;
       let left = stage.left, top = stage.top, right = stage.right, bottom = stage.bottom;
       for (let parent = el.parentElement; parent && parent !== this.stage; parent = parent.parentElement) {
-        const cs = getComputedStyle(parent);
+        const cs = styleFor(parent);
         const explicit = (parent as HTMLElement).dataset?.lgClip === 'true';
         const clipX = explicit || /^(auto|scroll|hidden|clip)$/.test(cs.overflowX);
         const clipY = explicit || /^(auto|scroll|hidden|clip)$/.test(cs.overflowY);
@@ -1108,20 +1227,31 @@ export class GlassRenderer {
           bottom = Math.min(bottom, clientTop + parent.clientHeight);
         }
       }
-      return {
+      const clip = {
         left: (left - stage.left) * s,
         right: (right - stage.left) * s,
         bottom: (stage.bottom - bottom) * s,
         top: (stage.bottom - top) * s,
       };
+      clips.set(el, clip);
+      return clip;
+    };
+    const opacityFor = (el: Element): number => {
+      const cached = opacities.get(el);
+      if (cached !== undefined) return cached;
+      if (el === this.stage) return 1;
+      const parent = el.parentElement;
+      const value = (parent ? opacityFor(parent) : 1) * Number(styleFor(el).opacity);
+      opacities.set(el, value);
+      return value;
     };
     const updated = candidates
       .filter((el): el is HTMLElement => el instanceof HTMLElement)
-      .filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
-      .sort((a, b) => depth(a) - depth(b) || (rank[a.dataset.glass ?? ''] ?? 0) - (rank[b.dataset.glass ?? ''] ?? 0))
+      .filter(el => el.getClientRects().length && styleFor(el).visibility !== 'hidden')
+      .sort((a, b) => depth(a) - depth(b) || (LENS_RANK[a.dataset.glass ?? ''] ?? 0) - (LENS_RANK[b.dataset.glass ?? ''] ?? 0))
       .map(el => {
         const r = el.getBoundingClientRect();
-        const cs = getComputedStyle(el);
+        const cs = styleFor(el);
         const kind = el.dataset.glass ?? '';
         const localW = el.offsetWidth;
         const localH = el.offsetHeight;
@@ -1141,10 +1271,7 @@ export class GlassRenderer {
         // bottom-up. With S=diag(1,-1), local_gl = S * M^-1 * S * world_gl.
         // In column-major mat2 order that inverse is [d, b, c, a] / det.
         const inverse = Math.abs(det) > 0.001 ? [m.d / det, m.b / det, m.c / det, m.a / det] : [1, 0, 0, 1];
-        let opacity = 1;
-        for (let parent: Element | null = el; parent && parent !== this.stage; parent = parent.parentElement) {
-          opacity *= Number(getComputedStyle(parent).opacity);
-        }
+        const opacity = opacityFor(el);
         const selected = Number(cs.getPropertyValue('--glass-selection')) || 0;
         return {
           el, kind, opacity, selected,
@@ -1167,7 +1294,7 @@ export class GlassRenderer {
       merged.sort((a, b) => (order.get(a.el) ?? Number.MAX_SAFE_INTEGER)
         - (order.get(b.el) ?? Number.MAX_SAFE_INTEGER));
     } else {
-      merged.sort((a, b) => depth(a.el) - depth(b.el) || (rank[a.kind] ?? 0) - (rank[b.kind] ?? 0));
+      merged.sort((a, b) => depth(a.el) - depth(b.el) || (LENS_RANK[a.kind] ?? 0) - (LENS_RANK[b.kind] ?? 0));
     }
     this.geometry = merged;
     this.rectDirty = false;
@@ -1179,10 +1306,6 @@ export class GlassRenderer {
     if (!gl) return;
     gl.useProgram(p.p);
     gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    const a = gl.getAttribLocation(p.p, 'aPosition');
-    gl.enableVertexAttribArray(a);
-    gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     gl.uniform2f(p.uniforms.uResolution, this.width, this.height);
     gl.uniform4fv(p.uniforms.uQuad, quad);
   }
@@ -1217,7 +1340,20 @@ export class GlassRenderer {
     this.smoothPointer.x += (this.pointer.x - this.smoothPointer.x) * lerp;
     this.smoothPointer.y += (this.pointer.y - this.smoothPointer.y) * lerp;
     const geometryAnimating = now < this.geometryAnimationUntil;
-    if (this.rectDirty || geometryAnimating) this.readGeometry(geometryAnimating);
+    if (this.rectDirty || geometryAnimating) {
+      if (geometryAnimating && this.geometryAnimationFullScan) {
+        this.readGeometry(true);
+      } else {
+        if (geometryAnimating) {
+          for (const el of this.animationTargets) this.rectTargets.add(el);
+        }
+        this.readGeometry(false);
+      }
+    }
+    if (!geometryAnimating) {
+      this.geometryAnimationFullScan = false;
+      if (this.animationTargets.size) this.animationTargets.clear();
+    }
     const gl = this.gl;
     const p = this.programs;
     this.stats = { lenses: 0, blits: 0, blitPixels: 0, unionPixels: 0, drawCalls: 0 };
@@ -1228,6 +1364,24 @@ export class GlassRenderer {
     let union: PixelRect | null = null;
     this.paintBackground(source.framebuffer);
     if (!this.settings.opaque) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, destination.framebuffer);
+      gl.bindTexture(gl.TEXTURE_2D, source.texture);
+      this.use(p.lens);
+      const u = p.lens.uniforms;
+      // Frame-invariant lens state is uploaded once rather than once per
+      // bubble. Geometry, optics and selection remain per-lens below.
+      gl.uniform1i(u.uScene, 0);
+      gl.uniform1f(u.uScale, this.dpr);
+      gl.uniform2f(u.uPointer, this.smoothPointer.x, this.smoothPointer.y);
+      gl.uniform1f(u.uRefraction, this.settings.refraction);
+      gl.uniform1f(u.uBlur, this.settings.blur);
+      gl.uniform1f(u.uDispersion, this.settings.dispersion);
+      gl.uniform3fv(u.uHighlightColor, this.settings.highlight ?? DEFAULT_HIGHLIGHT);
+      gl.uniform3fv(u.uEmission, this.emission);
+      gl.uniform1f(u.uZoom, 1);
+      gl.uniform1f(u.uWaveTime, this.waveTime);
+      gl.uniform1f(u.uCompare, 0);
+      gl.enable(gl.SCISSOR_TEST);
       for (const g of this.geometry) {
         const pad = 36 * this.dpr;
         // Round inward so an integer scissor never copies pixels outside a
@@ -1240,37 +1394,23 @@ export class GlassRenderer {
         const height = top - y;
         if (width <= 0 || height <= 0) continue;
         union = unionRect(union, { x, y, right, top });
-        gl.enable(gl.SCISSOR_TEST);
         gl.scissor(x, y, width, height);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, destination.framebuffer);
-        gl.bindTexture(gl.TEXTURE_2D, source.texture);
-        this.use(p.lens, [x, y, width, height]);
-        const u = p.lens.uniforms;
-        gl.uniform1i(u.uScene, 0);
-        gl.uniform4f(u.uBox, g.x, g.y, g.w, g.h);
-        gl.uniform1f(u.uRadius, g.r);
-        gl.uniform1f(u.uScale, this.dpr);
-        gl.uniform2f(u.uLocalSize, g.localW, g.localH);
-        gl.uniformMatrix2fv(u.uInverse, false, g.inverse);
+        gl.uniform4f(u.uQuad, x, y, width, height);
         // The CSS/jelly tier keeps a reduced 65% press under reduced motion,
         // but the WebGL material must remain undeformed like the CSS fallback.
         const optical = this.reducedMotion
           ? { bend: [0, 0], pressure: 0, energy: 0 }
-          : this.motionSource?.optics(g.el) || { bend: [0, 0], pressure: 0, energy: 0 };
+          : this.motionSource?.optics(g.el) || REST_OPTIC;
         gl.uniform2f(u.uBend, optical.bend[0] * this.dpr, -optical.bend[1] * this.dpr);
         gl.uniform1f(u.uPressure, optical.pressure);
         gl.uniform1f(u.uEnergy, optical.energy);
-        gl.uniform2f(u.uPointer, this.smoothPointer.x, this.smoothPointer.y);
-        gl.uniform1f(u.uRefraction, this.settings.refraction);
-        gl.uniform1f(u.uBlur, this.settings.blur);
-        gl.uniform1f(u.uDispersion, this.settings.dispersion);
+        gl.uniform4f(u.uBox, g.x, g.y, g.w, g.h);
+        gl.uniform1f(u.uRadius, g.r);
+        gl.uniform2f(u.uLocalSize, g.localW, g.localH);
+        gl.uniformMatrix2fv(u.uInverse, false, g.inverse);
         const dark = (this.settings.dark || this.settings.scene === 'ocean') && g.kind !== 'thumb';
         gl.uniform3fv(u.uTintColor, this.settings.tint ?? (dark ? DEFAULT_DARK_TINT : DEFAULT_TINT));
-        gl.uniform3fv(u.uHighlightColor, this.settings.highlight ?? DEFAULT_HIGHLIGHT);
-        const tint: Record<string, number> = {
-          panel: 0.14, dock: 0.095, small: 0.12, selected: 0.19, free: 0.012, menu: 0.60,
-        };
-        gl.uniform1f(u.uTint, tint[g.kind] ?? 0.13);
+        gl.uniform1f(u.uTint, LENS_TINT[g.kind] ?? 0.13);
         gl.uniform1f(
           u.uDark,
           dark ? 1 : 0,
@@ -1348,11 +1488,7 @@ export class GlassRenderer {
         }
         gl.uniform1f(u.uOpticKind, opticKind);
         gl.uniform4f(u.uOptic, optic[0], optic[1], optic[2], optic[3]);
-        gl.uniform3fv(u.uEmission, this.emission);
         gl.uniform1f(u.uFlow, flow);
-        gl.uniform1f(u.uZoom, 1);
-        gl.uniform1f(u.uWaveTime, this.waveTime);
-        gl.uniform1f(u.uCompare, 0);
         gl.uniform1f(u.uHover, g.el instanceof Element && (g.el as Element).matches?.(':hover') ? 1 : 0);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
         this.stats.drawCalls++;
@@ -1362,6 +1498,10 @@ export class GlassRenderer {
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, destination.framebuffer);
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, source.framebuffer);
         gl.blitFramebuffer(x, y, right, top, x, y, right, top, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        // blitFramebuffer leaves DRAW_FRAMEBUFFER bound to source. The next
+        // lens must draw into destination while sampling source, matching the
+        // baseline per-lens FRAMEBUFFER bind without repeating it before draw.
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, destination.framebuffer);
         this.stats.lenses++;
         this.stats.blits++;
         this.stats.blitPixels += width * height;

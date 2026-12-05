@@ -16,7 +16,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { GlassRenderer } from './renderer';
 import { JellyPressController } from './jelly';
 import { glassMaterialFromTheme, paintThemeScene, readGlassSceneTheme } from './scene';
-import { jellyElements, tagGlassSurfaces, untagGlassSurfaces } from './tagging';
+import { jellyElements, tagGlassSubtree, tagGlassSurfaces, untagGlassSurfaces } from './tagging';
 
 export const LIQUID_GLASS_STORAGE_KEY = 'neko.liquidGlass.webgl';
 export const LIQUID_GLASS_CHANNEL = 'neko:liquid-glass';
@@ -178,17 +178,28 @@ function buildLiquidGlass(stage: HTMLElement, canvas: HTMLCanvasElement | null):
       jelly.register(element);
     };
     tagGlassSurfaces(stage, { registerJelly });
-    tagObserver = new MutationObserver(() => {
-      tagGlassSurfaces(stage, { registerJelly });
-      for (const element of registered) {
-        if (!stage.contains(element)) {
-          jelly.unregister(element);
-          registered.delete(element);
-          // tagGlassSurfaces skips already-tagged nodes. Drop our metadata
-          // with the registration so a virtualized bubble that is inserted
-          // again is tagged and receives a fresh jelly body.
-          delete element.dataset.glass;
-          element.removeAttribute('data-neko-lg-tagged');
+    tagObserver = new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && stage.contains(node)) {
+            tagGlassSubtree(node, { registerJelly });
+          }
+        }
+        for (const node of record.removedNodes) {
+          if (node instanceof Element && !stage.contains(node)) {
+            const elements: HTMLElement[] = [
+              ...(node instanceof HTMLElement ? [node] : []),
+              ...node.querySelectorAll<HTMLElement>('[data-neko-jelly]'),
+            ];
+            for (const element of elements) {
+              if (!registered.delete(element)) continue;
+              jelly.unregister(element);
+              // A virtualized bubble inserted again needs fresh metadata and
+              // a fresh spring body.
+              delete element.dataset.glass;
+              element.removeAttribute('data-neko-lg-tagged');
+            }
+          }
         }
       }
     });
@@ -206,6 +217,7 @@ function buildLiquidGlass(stage: HTMLElement, canvas: HTMLCanvasElement | null):
       renderer.artwork?.dispose?.();
       renderer.artwork = paintThemeScene(nextTheme, () => renderer.setScene('theme'));
       renderer.setScene('theme');
+      renderer.invalidate(0, true);
     }
     return {
       renderer,

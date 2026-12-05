@@ -111,3 +111,23 @@ Lens 风格的 WebGL2 渲染器位于 [`frontend/react-neko-chat/src/liquid-glas
 - `frontend/react-neko-chat`：`tsc -b --noEmit` 零错误；`vitest run src/liquid-glass` 全部通过（弹性物理、标记/un 标记、渐变与颜色解析、材质/图片布局映射、开关读取、动态、脏矩形与 shader 公式）。
 - 无头 Chromium（挂载宿主页）实测：7 个 `data-glass` 几何（panel/dock/free 分级正确）、按压弹性注册、`--jelly-matrix` 写入、深浅模式切换、SSE/广播开关切换（关闭→CSS 玻璃恢复 blur(18px)；重开→重挂载）、localStorage 预选关闭→不挂载；GL 侧程序/顶点缓冲/纹理内容/绘制调用均用 `getParameter`/`readPixels` 逐项核实，`gl.getError()==0`。
 - 像素级对比：本机 Chromium/SwiftShader 连最小三角形都无法栅格化，故改用 Mesa llvmpipe EGL 独立渲染同一场景纹理与面板几何。修复前 N.E.K.O 与 Lens 在 6 个采样点的 CIE76 最大差为 7.70；恢复 Lens 原始 bevel/thickness 公式并移除自适应 tint 与额外 rim 后，6 点差值全部为 `0.0`，像素逐一一致。该对比是离屏 shader 级验证，不替代有 GPU 的浏览器整窗截图。
+
+## 性能优化（2026-12-05）
+
+本轮只减少 CPU/GL 状态与 DOM 同步开销，不改变 shader 数学、DPR 上限、模糊采样、局部 blit 的 36px padding、裁剪、FBO 顺序或颜色空间：
+
+- 渲染器缓存 VAO attribute 绑定、program uniform location、舞台矩形、祖先样式/透明度/clip/depth；镜片循环外只上传一次帧内不变 uniform，镜片内仍逐个上传 `uBox`、`uOptic` 等几何相关值。
+- 指针/滚动只复用已缓存几何；有限入场动画按关键帧属性分类，安全属性走定向几何刷新，其他属性才回退全量扫描。窗口滚动只标脏舞台矩形，不重算全部镜片。
+- 局部 blit 后恢复目标 `DRAW_FRAMEBUFFER`，等价于基线每个镜片前的 `FRAMEBUFFER` 绑定，同时复用 scissor；主题/DPR 变化仍显式刷新材质与舞台矩形，主题切换保留基线全量几何刷新语义。
+- Jelly 只遍历活跃 body，并跳过未变化的 `--jelly-matrix` 写入；标签 observer 只处理新增/移除子树，不再每次全聊天扫描。
+- WebGL 档跳过不可见的 CSS 指针光/滚动状态写入，避免无意义 style mutation 唤醒渲染器。
+
+精确计数回归（MockGL/DOM，50 镜片）：`getAttribLocation` 52→0、`getUniformLocation` 52→0、每帧 `getComputedStyle` 352→102、`getBoundingClientRect` 100→50；帧内不变 uniform 每个 program 26→1，`uBox` 仍为 50 次。Jelly 100 body / 1 held / 60 帧：matrix 写入 6000→42、`getClientRects` 6000→60。使用同一 harness 与干净 main worktree 对比：32/32 场景像素哈希一致、32/32 blit 带宽比为 1.0，计时几何均值 0.924（19/32 场景更快；其余处于 llvmpipe 噪声/容差内）。
+
+复现命令（需要 Mesa EGL 与 Python `moderngl`、`numpy`、`Pillow`）：
+
+```bash
+python scripts/benchmark_liquid_glass.py --repo /path/to/base --out /tmp/lg-base
+python scripts/benchmark_liquid_glass.py --repo /path/to/candidate --out /tmp/lg-candidate
+python scripts/compare_liquid_glass_baselines.py /tmp/lg-base /tmp/lg-candidate --enforce-metrics
+```

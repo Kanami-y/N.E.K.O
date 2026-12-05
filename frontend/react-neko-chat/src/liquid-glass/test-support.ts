@@ -19,6 +19,7 @@ export interface BlitEvent {
   frame: number;
   src: [number, number, number, number];
   dst: [number, number, number, number];
+  drawFramebuffer: unknown;
 }
 
 export interface MockGL {
@@ -28,6 +29,7 @@ export interface MockGL {
   backgroundDraws: () => number;
   copyDraws: () => number;
   blits: BlitEvent[];
+  lensDrawFramebuffers: unknown[];
   scissorCalls: [number, number, number, number][];
   textureAllocations: { width: number; height: number }[];
   resourceAllocations: ResourceCounts;
@@ -69,6 +71,7 @@ export function createMockGL(
 ): MockGL {
   const events: Record<string, UniformEvent[]> = { background: [], copy: [], lens: [] };
   const blits: BlitEvent[] = [];
+  const lensDrawFramebuffers: unknown[] = [];
   const scissorCalls: [number, number, number, number][] = [];
   const textureAllocations: { width: number; height: number }[] = [];
   const resourceAllocations: ResourceCounts = {
@@ -82,6 +85,7 @@ export function createMockGL(
   let backgroundDrawCount = 0;
   let copyDrawCount = 0;
   let currentKind = '';
+  let currentDrawFramebuffer: unknown = null;
   let contextLost = false;
   let dispatchingLoss = false;
   let lossPrevented = false;
@@ -158,19 +162,24 @@ export function createMockGL(
     createFramebuffer: () => {
       resourceAllocations.framebuffers++;
       return {};
-    }, bindFramebuffer: () => {}, framebufferTexture2D: () => {},
+    }, bindFramebuffer: (target: number, framebuffer: unknown) => {
+      if (target === gl.FRAMEBUFFER || target === gl.DRAW_FRAMEBUFFER) currentDrawFramebuffer = framebuffer;
+    }, framebufferTexture2D: () => {},
     checkFramebufferStatus: () => 36053,
     blitFramebuffer: (
       sx: number, sy: number, sr: number, st: number,
       dx: number, dy: number, dr: number, dt: number,
-    ) => { blits.push({ frame: frameClock.frameIndex, src: [sx, sy, sr, st], dst: [dx, dy, dr, dt] }); },
+    ) => { blits.push({ frame: frameClock.frameIndex, src: [sx, sy, sr, st], dst: [dx, dy, dr, dt], drawFramebuffer: currentDrawFramebuffer }); },
     deleteFramebuffer: () => { resourceDeletions.framebuffers++; },
     // state
     disable: () => {}, enable: () => {}, scissor: (x: number, y: number, w: number, h: number) => { scissorCalls.push([x, y, w, h]); },
     viewport: () => {}, activeTexture: () => {},
     getAttribLocation: () => 0, enableVertexAttribArray: () => {}, vertexAttribPointer: () => {},
     drawArrays: () => {
-      if (currentKind === 'lens') lensDrawCount += 1;
+      if (currentKind === 'lens') {
+        lensDrawCount += 1;
+        lensDrawFramebuffers.push(currentDrawFramebuffer);
+      }
       if (currentKind === 'background') backgroundDrawCount += 1;
       if (currentKind === 'copy') copyDrawCount += 1;
     },
@@ -193,6 +202,7 @@ export function createMockGL(
     backgroundDraws: () => backgroundDrawCount,
     copyDraws: () => copyDrawCount,
     blits,
+    lensDrawFramebuffers,
     scissorCalls,
     textureAllocations,
     resourceAllocations,

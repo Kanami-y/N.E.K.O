@@ -205,8 +205,28 @@ describe('jelly DOM press/release trajectory (spring evidence)', () => {
     const jelly = new JellyPressController(renderer, { intensity });
     jelly.register(el);
     cleanups.push(() => { jelly.destroy(); stage.remove(); });
-    return { driver, jelly, el, mqState };
+    return { driver, jelly, el, mqState, stage };
   }
+
+  it('only the grabbed body writes a jelly matrix while a long history is idle', () => {
+    const { driver, jelly, el, stage } = setupJelly();
+    const idle = Array.from({ length: 49 }, () => {
+      const node = document.createElement('div');
+      stage.append(node);
+      mockRect(node, 0, 0, 100, 40);
+      jelly.register(node);
+      return node;
+    });
+    const idleWrites = idle.map(node => vi.spyOn(node.style, 'setProperty'));
+    const activeWrites = vi.spyOn(el.style, 'setProperty');
+
+    el.dispatchEvent(pointerEvent('pointerdown', 100, 100) as Event);
+    window.dispatchEvent(pointerEvent('pointermove', 145, 100) as Event);
+    for (let i = 0; i < 60; i++) driver.step();
+
+    expect(activeWrites.mock.calls.length).toBeGreaterThan(0);
+    for (const write of idleWrites) expect(write).not.toHaveBeenCalled();
+  });
 
   it('press + drag: translation follows clamp(dx*.12, ±5) with overshoot, settles at 5', () => {
     const { driver, el } = setupJelly();
@@ -343,6 +363,20 @@ describe('jelly DOM press/release trajectory (spring evidence)', () => {
     expect(driver.pending).toBe(0); // settled in one pass, loop parked
   });
 
+  it('a held lens hidden by virtualization resumes on the next pointermove', () => {
+    const { driver, el } = setupJelly();
+    el.dispatchEvent(pointerEvent('pointerdown', 100, 100) as Event);
+    window.dispatchEvent(pointerEvent('pointermove', 115, 100) as Event);
+    for (let i = 0; i < 60; i++) driver.step();
+    const before = parseMatrix(el)[4];
+    const rects = vi.spyOn(el, 'getClientRects').mockReturnValue([] as unknown as DOMRectList);
+    driver.step();
+    rects.mockRestore();
+    window.dispatchEvent(pointerEvent('pointermove', 175, 100) as Event);
+    for (let i = 0; i < 60; i++) driver.step();
+    expect(parseMatrix(el)[4]).toBeGreaterThan(before);
+  });
+
   it('unregister removes the pointerdown listener — a re-dispatched grab never starts', () => {
     const { driver, jelly, el } = setupJelly();
     el.dispatchEvent(pointerEvent('pointerdown', 100, 100) as Event);
@@ -468,6 +502,30 @@ describe('GlassRenderer dynamics (mock GL uniform capture)', () => {
     expect(setScene).toHaveBeenCalledTimes(2);
     expect(setScene).toHaveBeenLastCalledWith('aurora');
     expect(h.mock.textureAllocations).toHaveLength(textureAllocations);
+  });
+
+  it('refreshes geometry for subpixel stage growth with an unchanged rounded FBO', () => {
+    const h = createHarness();
+    let resizeObserver!: ResizeObserverCallback;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { resizeObserver = callback; }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    mockRect(h.stage, 0, 0, 800, 600);
+    glassChild(h.stage);
+    const renderer = createRenderer(h.canvas, h.stage, { artwork: () => {} });
+    renderer.startGPU();
+    h.driver.steps(1);
+    expect(renderer.rectDirty).toBe(false);
+
+    mockRect(h.stage, 0, 0, 800.1, 600.1);
+    resizeObserver([], {} as ResizeObserver);
+    expect(h.canvas.width).toBe(800);
+    expect(h.canvas.height).toBe(600);
+    expect(renderer.rectDirty).toBe(true);
+    renderer.destroy();
   });
 
   it('requires an active GPU lease before ResizeObserver resumes a zero-sized stage', () => {
@@ -711,6 +769,22 @@ describe('GlassRenderer dynamics (mock GL uniform capture)', () => {
     renderer.destroy();
   });
 
+  it('refreshes the cached stage rectangle while an ancestor transform animates', () => {
+    const h = createHarness();
+    glassChild(h.stage);
+    const renderer = createRenderer(h.canvas, h.stage, { artwork: () => {} });
+    renderer.startGPU();
+    h.driver.steps(1);
+    expect(renderer.pointer).toEqual({ x: 200, y: 510 });
+
+    h.stage.style.animationDuration = '1s';
+    h.stage.dispatchEvent(new Event('animationstart'));
+    mockRect(h.stage, 100, 50, 800, 600);
+    h.stage.dispatchEvent(pointerEvent('pointermove', 400, 300) as Event);
+    expect(renderer.pointer).toEqual({ x: 300, y: 350 });
+    renderer.destroy();
+  });
+
   it('finite entry animations force full geometry reads despite pending jelly targets', async () => {
     const h = createHarness();
     const moving = glassChild(h.stage);
@@ -754,6 +828,75 @@ describe('GlassRenderer dynamics (mock GL uniform capture)', () => {
     expect(renderer.rectDirty).toBe(true);
     h.driver.steps(1);
     expect(series(h, 'lens', 'uBox').slice(-1)[0]?.[0]).toBe(180);
+    renderer.destroy();
+  });
+
+  it('nested overflow scrollers intersect in bottom-origin scissor space', () => {
+    const h = createHarness();
+    const outer = document.createElement('div');
+    outer.style.overflow = 'hidden';
+    outer.dataset.lgClip = 'true';
+    h.stage.append(outer);
+    mockRect(outer, 50, 40, 400, 300);
+    Object.defineProperty(outer, 'clientWidth', { configurable: true, get: () => 400 });
+    Object.defineProperty(outer, 'clientHeight', { configurable: true, get: () => 300 });
+    const inner = document.createElement('div');
+    inner.style.overflow = 'hidden';
+    inner.dataset.lgClip = 'true';
+    outer.append(inner);
+    mockRect(inner, 100, 80, 200, 150);
+    Object.defineProperty(inner, 'clientWidth', { configurable: true, get: () => 200 });
+    Object.defineProperty(inner, 'clientHeight', { configurable: true, get: () => 150 });
+    const el = glassChild(inner);
+    mockRect(el, 120, 100, 100, 50);
+
+    const renderer = createRenderer(h.canvas, h.stage, { artwork: () => {} });
+    renderer.startGPU();
+    h.driver.steps(2);
+
+    expect(h.mock.scissorCalls.slice(-1)[0]).toEqual([100, 414, 156, 106]);
+    renderer.destroy();
+  });
+
+  it('a non-lens sibling height animation keeps every lens box live', () => {
+    const h = createHarness();
+    const block = document.createElement('div');
+    block.style.animationDuration = '1s';
+    h.stage.append(block);
+    mockRect(block, 0, 0, 200, 50);
+    const el = glassChild(h.stage);
+    const renderer = createRenderer(h.canvas, h.stage, { artwork: () => {} });
+    renderer.startGPU();
+    renderer.setScene('theme');
+    h.driver.steps(12);
+
+    block.dispatchEvent(new Event('animationstart', { bubbles: true }));
+    mockRect(el, 100, 120, 200, 60);
+    h.driver.steps(1);
+    expect(series(h, 'lens', 'uBox').slice(-1)[0]?.[1]).toBe(420);
+    renderer.destroy();
+  });
+
+  it('streaming optics attributes repaint without rescanning geometry', async () => {
+    const h = createHarness();
+    const el = glassChild(h.stage);
+    const renderer = createRenderer(h.canvas, h.stage, { artwork: () => {} });
+    renderer.startGPU();
+    renderer.setScene('theme');
+    h.driver.steps(12);
+    await flushMutations();
+    h.driver.steps(1);
+    const readGeometry = vi.spyOn(
+      renderer as unknown as { readGeometry(forceFull?: boolean): void },
+      'readGeometry',
+    );
+
+    el.dataset.lgStreaming = 'true';
+    await flushMutations();
+    expect(renderer.rectDirty).toBe(false);
+    expect(h.driver.pending).toBe(1);
+    h.driver.steps(1);
+    expect(readGeometry).not.toHaveBeenCalled();
     renderer.destroy();
   });
 
@@ -905,6 +1048,25 @@ describe('semantic glass: streaming fills, completion flash, fresh-bubble pulse'
     expect(h.driver.pending).toBe(1);
     const wave2 = seriesSince(h, mark, 'uWaveTime').map(a => a[0]);
     expect(wave2[wave2.length - 1]).toBeGreaterThan(wave[wave.length - 1] + 1);
+    renderer.destroy();
+  });
+
+  it('refreshes emission material without requiring a geometry scan', () => {
+    const h = createHarness();
+    glassChild(h.stage);
+    const renderer = createRenderer(h.canvas, h.stage, { artwork: () => {} });
+    renderer.startGPU();
+    renderer.setScene('theme');
+    h.driver.steps(12);
+    const mark = h.mock.events.lens.length;
+
+    renderer.set({ emission: [0.1, 0.2, 0.3] });
+    h.driver.steps(1);
+    const emissions = seriesSince(h, mark, 'uEmission');
+    expect(emissions.length).toBeGreaterThan(0);
+    expect(emissions.every(args => Math.abs(args[0] - 0.1) < 1e-9
+      && Math.abs(args[1] - 0.2) < 1e-9
+      && Math.abs(args[2] - 0.3) < 1e-9)).toBe(true);
     renderer.destroy();
   });
 
@@ -1516,5 +1678,17 @@ describe('GlassRenderer regression gates', () => {
     expect(copiedPixels).toBeLessThan(50 * 800 * 600 / 10);
     expect(lensBlits.every(b => b.src[2] - b.src[0] <= 112 && b.src[3] - b.src[1] <= 92)).toBe(true);
     expect(renderer.stats.unionPixels).toBeLessThan(800 * 600);
+    expect(h.mock.lensDrawFramebuffers).toHaveLength(50);
+    for (let i = 1; i < 50; i += 1) {
+      expect(h.mock.lensDrawFramebuffers[i]).toBe(h.mock.lensDrawFramebuffers[0]);
+      expect(h.mock.lensDrawFramebuffers[i]).not.toBe(h.mock.blits[i - 1].drawFramebuffer);
+    }
+    for (const name of [
+      'uScene', 'uScale', 'uPointer', 'uRefraction', 'uBlur', 'uDispersion',
+      'uHighlightColor', 'uEmission', 'uZoom', 'uWaveTime', 'uCompare',
+    ]) {
+      expect(h.mock.events.lens.filter(event => event.name === name)).toHaveLength(1);
+    }
+    expect(h.mock.events.lens.filter(event => event.name === 'uBox')).toHaveLength(50);
   });
 });
