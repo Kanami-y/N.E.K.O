@@ -222,9 +222,19 @@ export class JellyPressController implements MotionSource {
       b.y.step(dt, 260, damping);
       b.press.step(dt, 310, this.reduced ? 32 : 18);
       const speed = Math.hypot(b.x.velocity, b.y.velocity);
-      if (speed > 16) b.angle = Math.atan2(b.y.velocity, b.x.velocity);
       const normalized = Math.min(speed / 2400, 0.25);
-      b.stretch.target = normalized * amount;
+      if (speed > 16) {
+        b.angle = Math.atan2(b.y.velocity, b.x.velocity);
+        b.stretch.target = normalized * amount;
+      } else if (b.held && Math.abs(b.x.target) < 0.2 && Math.abs(b.y.target) < 0.2) {
+        // A stationary press should read as jelly, not only as a uniform
+        // scale-up: compress vertically and let the area-preserving spring
+        // rebound horizontally on release.
+        b.angle = Math.PI / 2;
+        b.stretch.target = -0.06 * amount;
+      } else {
+        b.stretch.target = 0;
+      }
       b.stretch.step(dt, 230, this.reduced ? 30 : 15);
       // Opposite edges trail at different speeds; the shader deforms its SDF.
       b.bendX.target = clamp((b.x.target - b.x.value) * 0.12, -11, 11) * amount;
@@ -232,7 +242,7 @@ export class JellyPressController implements MotionSource {
       b.bendX.step(dt, 190, this.reduced ? 28 : 14);
       b.bendY.step(dt, 190, this.reduced ? 28 : 14);
       const pressure = clamp(b.press.value, 0, 1.16);
-      const lift = 1 + pressure * amount * 0.035;
+      const lift = 1 + pressure * amount * 0.12;
       const m = jellyMatrix(b.stretch.value, b.angle, lift);
       const matrix = `matrix(${m.map(v => v.toFixed(5)).join(',')},${b.x.value.toFixed(3)},${b.y.value.toFixed(3)})`;
       if (matrix !== b.lastMatrix) {

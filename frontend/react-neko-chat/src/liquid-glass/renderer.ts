@@ -29,6 +29,8 @@ export interface GlassSettings {
   opaque: boolean;
   dark: boolean;
   scene: string;
+  /** Semantic streaming/completion material animation; pure Lens themes disable it. */
+  semanticMotion?: boolean;
   /** Normalized RGB material colours supplied by a theme package. */
   tint?: [number, number, number];
   highlight?: [number, number, number];
@@ -321,11 +323,11 @@ interface ProgramBundle {
 }
 
 const LENS_RANK: Record<string, number> = {
-  panel: 2, dock: 3, small: 4, selected: 6, free: 7, menu: 8,
+  panel: 2, dock: 3, small: 4, selected: 6, free: 7, bubble: 7, menu: 8,
 };
 
 const LENS_TINT: Record<string, number> = {
-  panel: 0.14, dock: 0.095, small: 0.12, selected: 0.19, free: 0.012, menu: 0.60,
+  panel: 0.14, dock: 0.095, small: 0.12, selected: 0.19, free: 0.012, bubble: 0.13, menu: 0.60,
 };
 
 const REST_OPTIC: OpticMotion = { bend: [0, 0], pressure: 0, energy: 0 };
@@ -766,6 +768,13 @@ export class GlassRenderer {
     // viewports otherwise leave cached lens rectangles at their old positions.
     stage.addEventListener('scroll', () => {
       this.stageRectDirty = true;
+      // Compositor scrolling can coalesce or deliver scroll events after the
+      // final DOM paint. Keep geometry live briefly so the fixed canvas catches
+      // the last offset instead of idling one frame behind the text.
+      this.geometryAnimationUntil = Math.max(
+        this.geometryAnimationUntil,
+        performance.now() + 180,
+      );
       this.invalidate();
     }, { capture: true, signal, passive: true });
     window.addEventListener('scroll', () => {
@@ -1429,7 +1438,13 @@ export class GlassRenderer {
         const streaming = el.dataset.lgStreaming !== undefined
           || el.dataset.messageStatus === 'streaming'
           || el.closest('[data-message-status="streaming"]') !== null;
-        if (explicitProgress) {
+        if (this.settings.semanticMotion === false) {
+          // Pure Lens themes keep the material optical and press-responsive,
+          // but do not turn chat bubbles into streaming liquid vessels.
+          opticKind = 0;
+          optic = [0, 0, 0, 0];
+          flow = -1;
+        } else if (explicitProgress) {
           // Determinate channel for future callers (tool progress, loading).
           const level = Math.max(0, Math.min(1, Number(el.dataset.lgProgress) || 0));
           opticKind = 1;

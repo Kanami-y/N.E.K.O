@@ -205,7 +205,7 @@ describe('useLiquidGlass mount gating', () => {
     await act(async () => {});
     expect(stage.querySelector('.neko-liquid-glass-canvas')).toBeNull(); // no GPU tier
     expect(bubble.dataset.nekoJelly).toBe('press'); // but the press gesture works
-    expect(bubble.dataset.glass).toBe('free'); // CSS fallback layers tagged
+    expect(bubble.dataset.glass).toBe('bubble'); // CSS fallback layers tagged
     unmount();
     expect(bubble.dataset.nekoJelly).toBeUndefined();
   });
@@ -218,7 +218,7 @@ describe('useLiquidGlass mount gating', () => {
     expect(stage.querySelector('.neko-liquid-glass-canvas')).not.toBeNull();
     expect(stage.dataset.liquidGlass).toBe('webgl'); // renderer reached 'ready'
     expect(stage.classList.contains('neko-lg-ready')).toBe(true);
-    expect(bubble.dataset.glass).toBe('free');
+    expect(bubble.dataset.glass).toBe('bubble');
     expect(bubble.dataset.nekoJelly).toBe('press'); // jelly press physics active
     const canvas = stage.querySelector('.neko-liquid-glass-canvas') as HTMLCanvasElement;
     await act(async () => { env.driver.step(); });
@@ -249,7 +249,7 @@ describe('useLiquidGlass mount gating', () => {
     const { stage, bubble } = setup({ webgl: false });
     const { unmount } = renderHook(() => useLiquidGlass({ current: stage }, true));
     await act(async () => {});
-    expect(bubble.dataset.glass).toBe('free');
+    expect(bubble.dataset.glass).toBe('bubble');
     expect(bubble.dataset.nekoJelly).toBe('press');
 
     bubble.remove();
@@ -259,7 +259,7 @@ describe('useLiquidGlass mount gating', () => {
 
     stage.append(bubble);
     await tick();
-    expect(bubble.dataset.glass).toBe('free');
+    expect(bubble.dataset.glass).toBe('bubble');
     expect(bubble.dataset.nekoJelly).toBe('press');
     unmount();
   });

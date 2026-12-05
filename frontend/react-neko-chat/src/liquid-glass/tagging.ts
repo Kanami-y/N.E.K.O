@@ -7,7 +7,7 @@
 
 export interface GlassSurfaceRule {
   selector: string;
-  kind: 'panel' | 'dock' | 'small' | 'free' | 'menu';
+  kind: 'panel' | 'dock' | 'small' | 'free' | 'bubble' | 'menu';
   /** Register jelly press physics (interactive-adjacent surfaces only). */
   jelly?: boolean;
 }
@@ -17,12 +17,12 @@ export interface GlassSurfaceRule {
  *  - panel  (rank 2): the message-list panel — composites first
  *  - dock   (rank 3): topbar and composer shell
  *  - small  (rank 4): system chips and topic hints
- *  - free   (rank 7): message bubbles, above the panel (depth-sorted)
+ *  - bubble (rank 7): message bubbles, above the panel (depth-sorted)
  */
 export const GLASS_SURFACE_RULES: readonly GlassSurfaceRule[] = [
   { selector: '.window-topbar', kind: 'dock' },
   { selector: '.message-list', kind: 'panel' },
-  { selector: '.message-bubble', kind: 'free', jelly: true },
+  { selector: '.message-bubble', kind: 'bubble', jelly: true },
   { selector: '.system-chip', kind: 'small' },
   { selector: '.topic-hint-bubble', kind: 'small' },
   { selector: '.composer-input-shell', kind: 'dock', jelly: true },

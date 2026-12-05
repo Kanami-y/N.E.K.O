@@ -28,7 +28,7 @@ describe('tagGlassSurfaces', () => {
     expect(stage.querySelector<HTMLElement>('.composer-input-shell')?.dataset.glass).toBe('dock');
     expect(stage.querySelector<HTMLElement>('.system-chip')?.dataset.glass).toBe('small');
     for (const bubble of stage.querySelectorAll<HTMLElement>('.message-bubble')) {
-      expect(bubble.dataset.glass).toBe('free');
+      expect(bubble.dataset.glass).toBe('bubble');
     }
   });
 
@@ -59,7 +59,7 @@ describe('tagGlassSurfaces', () => {
     const list = stage.querySelector('.message-list')!;
     list.insertAdjacentHTML('beforeend', '<div class="message-bubble message-bubble-assistant"></div>');
     expect(tagGlassSurfaces(stage)).toBe(1);
-    expect(list.lastElementChild?.getAttribute('data-glass')).toBe('free');
+      expect(list.lastElementChild?.getAttribute('data-glass')).toBe('bubble');
   });
 });
 
@@ -83,7 +83,7 @@ describe('untagGlassSurfaces', () => {
 describe('GLASS_SURFACE_RULES', () => {
   it('covers the full-chat glass hierarchy with Lens kinds', () => {
     expect(GLASS_SURFACE_RULES.map(rule => rule.kind)).toEqual(
-      expect.arrayContaining(['dock', 'panel', 'free', 'small', 'dock']),
+      expect.arrayContaining(['dock', 'panel', 'bubble', 'small', 'dock']),
     );
   });
 });

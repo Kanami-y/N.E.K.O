@@ -87,6 +87,27 @@ def test_resource_pack_overrides_only_named_fields_and_modes():
     assert "future" not in theme.stylesheet()
 
 
+def test_glass_scene_preset_is_validated_and_emitted():
+    data = pack(version=2, entries=[
+        ("assets/", b""),
+        ("assets/neko/ui/glass.json", json.dumps({
+            "light": {"scene": "aurora"},
+            "dark": {"scene": "ocean"},
+        })),
+    ])
+    theme = parse_package(data)
+    light, dark = theme.stylesheet().splitlines()
+    assert "--nts-glass-scene:aurora" in light
+    assert "--nts-glass-scene:ocean" in dark
+
+    invalid = pack(version=2, entries=[
+        ("assets/", b""),
+        ("assets/neko/ui/glass.json", json.dumps({"light": {"scene": "rainbow"}})),
+    ])
+    with pytest.raises(ThemePackageError, match="invalid"):
+        parse_package(invalid)
+
+
 @pytest.mark.parametrize(("version", "path", "content"), [
     (1, "assets/neko/ui/composer.json", "{}"),
     (2, "theme.json", '{"vars":{},"dark_vars":{}}'),

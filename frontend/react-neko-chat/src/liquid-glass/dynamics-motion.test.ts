@@ -302,10 +302,24 @@ describe('jelly DOM press/release trajectory (spring evidence)', () => {
     for (let i = 0; i < 200; i++) reduced.driver.step();
     const reducedScale = parseMatrix(reduced.el)[0];
 
-    // lift = 1 + pressure * amount * 0.035; amount reduced → 0.65×
-    expect(normalScale).toBeCloseTo(1 + 1 * 0.7 * 0.035, 3);
-    expect(reducedScale).toBeCloseTo(1 + 1 * 0.7 * 0.65 * 0.035, 3);
+    // A stationary press compresses vertically and expands horizontally;
+    // reduced motion keeps the same gesture at 65% intensity.
+    expect(normalScale).toBeGreaterThan(1.1);
+    expect(reducedScale).toBeGreaterThan(1.05);
     expect(reducedScale).toBeLessThan(normalScale);
+  });
+
+  it('stationary press is anisotropic and releases back to identity', () => {
+    const { driver, el } = setupJelly();
+    el.dispatchEvent(pointerEvent('pointerdown', 100, 100) as Event);
+    for (let i = 0; i < 200; i++) driver.step();
+    const held = parseMatrix(el);
+    expect(held[0]).toBeGreaterThan(held[3] + 0.02);
+    expect(Math.abs(held[0] - 1)).toBeGreaterThan(0.05);
+
+    window.dispatchEvent(pointerEvent('pointerup', 100, 100) as Event);
+    for (let i = 0; i < 200; i++) driver.step();
+    expect(parseMatrix(el)).toEqual([1, 0, 0, 1, 0, 0]);
   });
 
   it('reduced-motion changes at runtime snap the active spring and soften the next press', () => {
@@ -322,7 +336,8 @@ describe('jelly DOM press/release trajectory (spring evidence)', () => {
     el.dispatchEvent(pointerEvent('pointerdown', 100, 100) as Event);
     window.dispatchEvent(pointerEvent('pointermove', 145, 100) as Event);
     for (let i = 0; i < 200; i++) driver.step();
-    expect(parseMatrix(el)[0]).toBeCloseTo(1 + 0.7 * 0.65 * 0.035, 3);
+    expect(parseMatrix(el)[0]).not.toBe(1);
+    expect(parseMatrix(el)[4]).toBeCloseTo(5, 3);
   });
 
   it('grab is refused for interactive children (Lens parity: lens never steals the pointer)', () => {
@@ -735,12 +750,22 @@ describe('GlassRenderer dynamics (mock GL uniform capture)', () => {
     h.driver.steps(1);
     expect(readGeometry).toHaveBeenCalledTimes(1);
     expect(renderer.rectDirty).toBe(false);
+    expect(h.driver.pending).toBe(1); // geometry wake window remains live
+
+    // No second scroll event: the next frame must still catch the final
+    // compositor offset instead of leaving the canvas one frame behind.
+    const el = h.stage.querySelector<HTMLElement>('[data-glass]')!;
+    mockRect(el, 140, 80, 200, 60);
+    h.driver.steps(1);
+    expect(series(h, 'lens', 'uBox').slice(-1)[0]?.[0]).toBe(140);
+    h.driver.steps(12); // 180ms wake window expires
     expect(h.driver.pending).toBe(0);
+    const readsAfterScroll = readGeometry.mock.calls.length;
     h.stage.dispatchEvent(pointerEvent('pointermove', 300, 300) as Event);
     expect(renderer.rectDirty).toBe(false); // invalidate(220, false) — no geometry rescan flag
     expect(h.driver.pending).toBe(1);
     h.driver.steps(1);
-    expect(readGeometry).toHaveBeenCalledTimes(1);
+    expect(readGeometry).toHaveBeenCalledTimes(readsAfterScroll);
     renderer.destroy();
   });
 
@@ -1179,6 +1204,31 @@ describe('semantic glass: streaming fills, completion flash, fresh-bubble pulse'
     expect(fills.every(a => Math.abs(a[0] - 0.42) < 1e-9)).toBe(true);
     h.driver.steps(120);
     expect(h.driver.pending).toBe(1); // still animating — determinate glass is live glass
+    renderer.destroy();
+  });
+
+  it('pure Lens themes keep streaming bubbles optical instead of semantic liquid', async () => {
+    const h = createHarness();
+    const bubble = glassChild(h.stage);
+    const renderer = createRenderer(h.canvas, h.stage, {
+      artwork: () => {},
+      settings: { semanticMotion: false },
+    });
+    renderer.startGPU();
+    renderer.setScene('theme');
+    h.driver.steps(12);
+
+    const mark = h.mock.events.lens.length;
+    bubble.dataset.messageStatus = 'streaming';
+    await settle();
+    h.driver.steps(40);
+    const kinds = seriesSince(h, mark, 'uOpticKind');
+    const flows = seriesSince(h, mark, 'uFlow');
+    expect(kinds.length).toBeGreaterThan(0);
+    expect(kinds.every(args => args[0] === 0)).toBe(true);
+    expect(flows.every(args => args[0] === -1)).toBe(true);
+    h.driver.steps(30);
+    expect(h.driver.pending).toBe(0);
     renderer.destroy();
   });
 

@@ -14,6 +14,8 @@ export type Rgb = [number, number, number];
 
 export interface GlassSceneTheme {
   dark: boolean;
+  /** Artwork source: theme-derived, or the fixed Lens aurora/ocean palettes. */
+  scene: 'theme' | 'aurora' | 'ocean';
   /** Base fill color (chat.background). */
   background: string;
   /** Gradient stops parsed from chat.gradient, or null when no gradient is set. */
@@ -55,6 +57,7 @@ interface Rgba {
 
 const FALLBACK_LIGHT: GlassSceneTheme = {
   dark: false,
+  scene: 'theme',
   background: '#f7f8fa',
   gradient: null,
   image: null,
@@ -72,6 +75,7 @@ const FALLBACK_LIGHT: GlassSceneTheme = {
 
 const FALLBACK_DARK: GlassSceneTheme = {
   dark: true,
+  scene: 'theme',
   background: '#12253c',
   gradient: null,
   image: null,
@@ -287,6 +291,7 @@ export function readGlassSceneTheme(root: Document | HTMLElement = document): Gl
   const emissionValue = cssVar(style, '--nts-panel-glow-color');
   return {
     dark,
+    scene: choiceVar('--nts-glass-scene', ['theme', 'aurora', 'ocean'] as const, fallback.scene),
     background,
     gradient,
     image,
@@ -470,6 +475,12 @@ function drawThemeImage(
 
 /** A palette of six colors from the theme's own gradient and fill. */
 export function paletteFromTheme(theme: GlassSceneTheme): string[] {
+  if (theme.scene === 'aurora') {
+    return ['#d3e8e3', '#badde8', '#9db7dc', '#929ee0', '#d3b4d2', '#eccbc1'];
+  }
+  if (theme.scene === 'ocean') {
+    return ['#326975', '#286d85', '#225879', '#293e68', '#4a5486', '#7184a3'];
+  }
   const stops = theme.gradient?.stops ?? [];
   const first = parseColor(stops[0]?.color) ?? { r: 186, g: 216, b: 255, a: 0.32 };
   const last = parseColor(stops[stops.length - 1]?.color) ?? { r: 255, g: 214, b: 182, a: 0.26 };
@@ -505,7 +516,8 @@ export function paintThemeScene(theme: GlassSceneTheme, onImageLoad?: () => void
     unsubscribeImage = undefined;
     const p = paletteFromTheme(theme);
     // Base fill from the angle of the theme gradient.
-    const angle = (((theme.gradient?.angle ?? 180) - 90) * Math.PI) / 180;
+    const preset = theme.scene !== 'theme';
+    const angle = preset ? Math.PI / 4 : (((theme.gradient?.angle ?? 180) - 90) * Math.PI) / 180;
     const cx = w / 2;
     const cy = h / 2;
     const len = Math.abs(w * Math.cos(angle)) + Math.abs(h * Math.sin(angle));
@@ -517,10 +529,10 @@ export function paintThemeScene(theme: GlassSceneTheme, onImageLoad?: () => void
     base.addColorStop(1, p[5]);
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, w, h);
-    // Optional theme background image, using chat.image_* layout fields.
-    unsubscribeImage = drawThemeImage(ctx, theme, w, h, onImageLoad);
-    // The theme gradient rides on top of the base so both windows agree on hue.
-    if (theme.gradient) {
+    // Preset scenes are self-contained Lens artwork. Custom themes keep their
+    // optional image and gradient so theme packages remain authoritative.
+    if (!preset) unsubscribeImage = drawThemeImage(ctx, theme, w, h, onImageLoad);
+    if (!preset && theme.gradient) {
       const overlay = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
       for (const stop of theme.gradient.stops) {
         try {
@@ -546,7 +558,9 @@ export function paintThemeScene(theme: GlassSceneTheme, onImageLoad?: () => void
       g.addColorStop(0.48, color2);
       g.addColorStop(1, p[5]);
       ctx.save();
-      ctx.shadowColor = rgba(theme.tint, theme.dark ? 0.18 : 0.12);
+      ctx.shadowColor = theme.scene === 'ocean'
+        ? '#0b23484a'
+        : theme.scene === 'aurora' ? '#38486830' : rgba(theme.tint, theme.dark ? 0.18 : 0.12);
       ctx.shadowBlur = 27 * dpr;
       ctx.shadowOffsetY = -7 * dpr;
       ctx.fillStyle = g;
@@ -555,7 +569,9 @@ export function paintThemeScene(theme: GlassSceneTheme, onImageLoad?: () => void
       ctx.save();
       ctx.clip(shape);
       ctx.filter = `blur(${15 * dpr}px)`;
-      ctx.strokeStyle = rgba(theme.highlight, theme.dark ? 0.14 : 0.28);
+      ctx.strokeStyle = theme.scene === 'ocean'
+        ? '#bce9ff24'
+        : theme.scene === 'aurora' ? '#ffffff45' : rgba(theme.highlight, theme.dark ? 0.14 : 0.28);
       ctx.lineWidth = 37 * dpr;
       ctx.stroke(contour);
       ctx.filter = 'none';

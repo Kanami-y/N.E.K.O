@@ -145,6 +145,7 @@ function buildLiquidGlass(stage: HTMLElement, canvas: HTMLCanvasElement | null):
       settings: {
         ...glassMaterialFromTheme(theme),
         dark: theme.dark,
+        semanticMotion: theme.scene === 'theme',
       },
       onState: state => {
         if (state === 'ready') stage.dataset.liquidGlass = 'webgl';
@@ -162,6 +163,7 @@ function buildLiquidGlass(stage: HTMLElement, canvas: HTMLCanvasElement | null):
     const applyTheme = () => renderer?.set({
       ...glassMaterialFromTheme(nextTheme),
       dark: nextTheme.dark,
+      semanticMotion: nextTheme.scene === 'theme',
     });
     renderer?.setMotionSource(jelly);
     // The theme scene is idle-friendly: it only redraws inside wake windows.
