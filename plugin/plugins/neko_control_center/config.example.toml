@@ -1,0 +1,15 @@
+[plugin_runtime]
+enabled = true
+auto_start = false
+
+[neko_control_center]
+# Installed or portable NekoControlCenter.exe. Empty uses LOCALAPPDATA's default.
+executable_path = ""
+# Optional explicit development executable; used when executable_path is empty.
+development_executable_path = ""
+auto_start = false
+# Empty probes v1, then LyricIsland.Native.Settings.v1.
+pipe_name = ""
+pipe_timeout_seconds = 1.0
+probe_timeout_seconds = 4.0
+pipe_retry_delay_ms = 120

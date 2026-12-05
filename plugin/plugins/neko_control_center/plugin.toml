@@ -1,0 +1,54 @@
+[plugin]
+id = "neko_control_center"
+name = "N.E.K.O 控制中心"
+description = "可选的控制中心启动器与只读状态面板；不内嵌二进制，不复制控制中心 UI。"
+version = "0.1.0"
+type = "plugin"
+entry = "plugin.plugins.neko_control_center:NekoControlCenterPlugin"
+keywords = ["neko", "control-center", "launcher", "status"]
+
+[plugin.sdk]
+recommended = ">=0.1.0,<0.2.0"
+supported = ">=0.1.0,<0.3.0"
+
+[plugin.i18n]
+default_locale = "zh-CN"
+locales_dir = "locales"
+
+[plugin.ui]
+enabled = true
+
+[[plugin.ui.panel]]
+id = "main"
+title = "N.E.K.O 控制中心"
+entry = "ui/panel.tsx"
+context = "status"
+permissions = ["state:read", "config:read", "action:call"]
+
+[plugin_runtime]
+enabled = true
+auto_start = false
+
+[plugin.store]
+enabled = false
+
+[neko_control_center]
+executable_path = ""
+development_executable_path = ""
+auto_start = false
+pipe_name = ""
+pipe_timeout_seconds = 1.0
+probe_timeout_seconds = 4.0
+pipe_retry_delay_ms = 120
+
+[permissions.require."system.process:spawn"]
+reason = { zh-CN = "启动用户已安装的 N.E.K.O 控制中心，并打开其安装目录。", en = "Launch the user-installed N.E.K.O control center and open its install folder." }
+
+[permissions.require."system.fs:read"]
+reason = { zh-CN = "检查控制中心可执行文件是否存在，并读取只读原生状态管道。", en = "Check whether the control-center executable exists and read the read-only native status pipe." }
+
+[permissions.require."system.env:read"]
+reason = { zh-CN = "读取 LOCALAPPDATA 以定位当前用户已安装的控制中心。", en = "Read LOCALAPPDATA to locate the current user's installed control center." }
+
+[permissions.require."system.fs:write"]
+reason = { zh-CN = "向现有命名管道写入协议请求，并保存插件配置。", en = "Write protocol requests to the existing named pipe and save plugin configuration." }

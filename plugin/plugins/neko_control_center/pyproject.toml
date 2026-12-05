@@ -1,0 +1,4 @@
+[project]
+name = "neko_control_center"
+version = "0.1.0"
+dependencies = []
