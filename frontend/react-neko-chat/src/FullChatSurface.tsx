@@ -15,6 +15,11 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import './styles/ui-kit.css';
+import { Button } from './components/ui/Button';
+import { Popover } from './components/ui/PopoverLite';
+import { Textarea } from './components/ui/Input';
+import { Tooltip } from './components/ui/TooltipLight';
 import MessageList from './MessageList';
 import MiniGameInvitePrompt, { MiniGameInviteResolutionRow, MiniGameInviteRow } from './MiniGameInvitePrompt';
 import {
@@ -2362,7 +2367,9 @@ export default function FullChatSurface({
   }, []);
 
   const translateButtonNode = (
-    <button
+    <Button
+      variant="ghost"
+      size="icon"
       className={`composer-tool-btn composer-translate-btn${translateEnabled ? ' is-active' : ''}`}
       type="button"
       aria-label={resolvedTranslateAriaLabel}
@@ -2372,11 +2379,13 @@ export default function FullChatSurface({
       onClick={() => onTranslateToggle?.()}
     >
       <img src="/static/icons/translate_icon.png" alt="" aria-hidden="true" />
-    </button>
+    </Button>
   );
 
   const jukeboxButtonNode = (
-    <button
+    <Button
+      variant="ghost"
+      size="icon"
       className="composer-tool-btn"
       type="button"
       aria-label={jukeboxButtonAriaLabel}
@@ -2385,11 +2394,13 @@ export default function FullChatSurface({
       onClick={() => onJukeboxClick?.()}
     >
       <img src="/static/icons/jukebox_icon.png" alt="" aria-hidden="true" />
-    </button>
+    </Button>
   );
 
   const galgameToggleButtonNode = (
-    <button
+    <Button
+      variant="ghost"
+      size="icon"
       className={`composer-tool-btn composer-galgame-btn${galgameModeEnabled ? ' is-active' : ''}`}
       type="button"
       aria-label={resolvedGalgameAriaLabel}
@@ -2399,121 +2410,149 @@ export default function FullChatSurface({
       onClick={() => onGalgameModeToggle?.()}
     >
       <span className="composer-galgame-btn-glyph" aria-hidden="true">G</span>
-    </button>
+    </Button>
   );
 
   const emojiToolMenuNode = (
-    <div className="composer-tool-menu" ref={toolMenuRef}>
-      <button
-        className={`composer-tool-btn composer-emoji-btn${toolMenuOpen || activeToolItem ? ' is-active' : ''}`}
-        type="button"
-        aria-label={selectedEmojiButtonAriaLabel}
-        data-neko-tooltip={selectedEmojiButtonAriaLabel}
-        aria-controls={toolMenuOpen ? 'composer-tool-popover' : undefined}
-        aria-expanded={toolMenuOpen}
-        disabled={composerInteractionsDisabled}
-        onClick={() => {
-          if (activeToolItem) {
-            clearAvatarTool();
-            return;
-          }
-          setToolMenuOpen(open => !open);
-        }}
-      >
-        <img
-          src={activeToolMenuVisual?.imagePath || '/static/icons/emoji_icon.png'}
-          style={activeToolItem ? {
-            transform: `translate(${activeToolMenuVisual?.offsetX ?? 0}px, ${activeToolMenuVisual?.offsetY ?? 0}px) scale(${activeToolItem.menuIconScale ?? 1})`,
-          } : undefined}
-          alt=""
-          aria-hidden="true"
-        />
-      </button>
-      {activeToolItem ? (
-        <button
-          className="composer-tool-clear-btn"
-          type="button"
-          aria-label={clearAvatarToolAriaLabel}
-          data-neko-tooltip={clearAvatarToolAriaLabel}
-          disabled={composerInteractionsDisabled}
-          onClick={(event) => {
-            event.stopPropagation();
-            clearAvatarTool();
-          }}
-        >
-          <span className="composer-tool-clear-icon" aria-hidden="true" />
-        </button>
-      ) : null}
-      {toolMenuOpen ? (
-        <div
-          id="composer-tool-popover"
-          className="composer-icon-popover"
-          role="group"
-          aria-label={toolIconsAriaLabel}
-          data-avatar-tool-button-count={configuredToolIconItems.length + 1}
-        >
-          {configuredToolIconItems.map(item => {
-            const itemLabel = getToolItemLabel(item);
-            const menuVariant = activeAvatarToolId === item.id
-              ? effectiveToolVariant
-              : 'primary';
-            const menuVisual = resolveAvatarToolMenuIconVisual(item, menuVariant);
-            return (
-            <button
-              key={item.id}
-              className={`composer-icon-button${activeAvatarToolId === item.id ? ' is-active' : ''}`}
+    <Popover.Root open={toolMenuOpen} onOpenChange={setToolMenuOpen}>
+      <div className="composer-tool-menu" ref={toolMenuRef}>
+        <Tooltip content={selectedEmojiButtonAriaLabel}>
+          <Popover.Trigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`composer-tool-btn composer-emoji-btn${toolMenuOpen || activeToolItem ? ' is-active' : ''}`}
               type="button"
-              data-avatar-tool-id={item.id}
-              aria-pressed={activeAvatarToolId === item.id}
-              aria-label={itemLabel}
-              data-neko-tooltip={itemLabel}
+              aria-label={selectedEmojiButtonAriaLabel}
+              aria-controls={toolMenuOpen ? 'composer-tool-popover' : undefined}
+              aria-expanded={toolMenuOpen}
               disabled={composerInteractionsDisabled}
               onClick={(event) => {
-                selectAvatarTool(item, event);
-                setToolMenuOpen(false);
+                if (activeToolItem) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  (event as React.MouseEvent<HTMLButtonElement> & {
+                    preventBaseUIHandler?: () => void;
+                  }).preventBaseUIHandler?.();
+                  clearAvatarTool();
+                }
               }}
             >
               <img
-                className="composer-icon-button-image"
-                src={menuVisual.imagePath}
-                style={{
-                  transform: `translate(${menuVisual.offsetX}px, ${menuVisual.offsetY}px) scale(${item.menuIconScale ?? 1})`,
-                }}
+                src={activeToolMenuVisual?.imagePath || '/static/icons/emoji_icon.png'}
+                style={activeToolItem ? {
+                  transform: `translate(${activeToolMenuVisual?.offsetX ?? 0}px, ${activeToolMenuVisual?.offsetY ?? 0}px) scale(${activeToolItem.menuIconScale ?? 1})`,
+                } : undefined}
                 alt=""
                 aria-hidden="true"
               />
-            </button>
-            );
-          })}
-          <button
-            className="composer-icon-button full-avatar-tool-settings-button"
-            type="button"
-            aria-label={i18n('chat.avatarToolEdit', 'Edit quick tools')}
-            data-neko-tooltip={i18n('chat.avatarToolEdit', 'Edit quick tools')}
-            disabled={composerInteractionsDisabled}
-            onClick={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              setAvatarToolManagerAnchorRect({
-                left: rect.left,
-                top: rect.top,
-                right: rect.right,
-                bottom: rect.bottom,
-                width: rect.width,
-                height: rect.height,
-              });
-              setAvatarToolManagerOpen(true);
-            }}
-          >
-            <img
-              className="composer-icon-button-image full-avatar-tool-settings-icon"
-              src={withAvatarToolAssetVersion('/static/assets/avatar-tools/ui/edit.png')}
-              alt=""
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-      ) : null}
-    </div>
+            </Button>
+          </Popover.Trigger>
+        </Tooltip>
+        {activeToolItem ? (
+          <Tooltip content={clearAvatarToolAriaLabel}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="composer-tool-clear-btn"
+              type="button"
+              aria-label={clearAvatarToolAriaLabel}
+              disabled={composerInteractionsDisabled}
+              onClick={(event) => {
+                event.stopPropagation();
+                clearAvatarTool();
+              }}
+            >
+              <span className="composer-tool-clear-icon" aria-hidden="true" />
+            </Button>
+          </Tooltip>
+        ) : null}
+        {toolMenuOpen ? (
+          <Popover.Portal container={toolMenuRef} style={{ display: 'contents' }}>
+            <Popover.Positioner
+              side="top"
+              align="center"
+              sideOffset={6}
+              collisionAvoidance={{ side: 'none', align: 'none' }}
+              style={{ display: 'contents' }}
+            >
+            <Popover.Popup
+              id="composer-tool-popover"
+              className="composer-icon-popover"
+              role="group"
+              aria-label={toolIconsAriaLabel}
+              data-avatar-tool-button-count={configuredToolIconItems.length + 1}
+            >
+              {configuredToolIconItems.map(item => {
+                const itemLabel = getToolItemLabel(item);
+                const menuVariant = activeAvatarToolId === item.id
+                  ? effectiveToolVariant
+                  : 'primary';
+                const menuVisual = resolveAvatarToolMenuIconVisual(item, menuVariant);
+                return (
+                  <Tooltip content={itemLabel} key={item.id}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className={`composer-icon-button${activeAvatarToolId === item.id ? ' is-active' : ''}`}
+                      type="button"
+                      data-avatar-tool-id={item.id}
+                      aria-pressed={activeAvatarToolId === item.id}
+                      aria-label={itemLabel}
+                      disabled={composerInteractionsDisabled}
+                      onClick={(event) => {
+                        selectAvatarTool(item, event);
+                        setToolMenuOpen(false);
+                      }}
+                    >
+                      <img
+                        className="composer-icon-button-image"
+                        src={menuVisual.imagePath}
+                        style={{
+                          transform: `translate(${menuVisual.offsetX}px, ${menuVisual.offsetY}px) scale(${item.menuIconScale ?? 1})`,
+                        }}
+                        alt=""
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  </Tooltip>
+                );
+              })}
+              <Tooltip content={i18n('chat.avatarToolEdit', 'Edit quick tools')}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="composer-icon-button full-avatar-tool-settings-button"
+                  type="button"
+                  aria-label={i18n('chat.avatarToolEdit', 'Edit quick tools')}
+                  disabled={composerInteractionsDisabled}
+                  onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setAvatarToolManagerAnchorRect({
+                      left: rect.left,
+                      top: rect.top,
+                      right: rect.right,
+                      bottom: rect.bottom,
+                      width: rect.width,
+                      height: rect.height,
+                    });
+                    setAvatarToolManagerOpen(true);
+                  }}
+                >
+                  <img
+                    className="composer-icon-button-image full-avatar-tool-settings-icon"
+                    src={withAvatarToolAssetVersion('/static/assets/avatar-tools/ui/edit.png')}
+                    alt=""
+                    aria-hidden="true"
+                  />
+                </Button>
+              </Tooltip>
+            </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        ) : null}
+      </div>
+    </Popover.Root>
   );
 
   const compactFanCloseOnAction = (
@@ -2816,7 +2855,9 @@ export default function FullChatSurface({
       }}
     >
       <div className="compact-input-tool-wheel-selection-pointer" aria-hidden="true" />
-      <button
+      <Button
+        variant="ghost"
+        size="icon"
         className="composer-tool-btn compact-input-tool-item compact-input-tool-item-import"
         type="button"
         aria-label={resolvedImportImageAriaLabel}
@@ -2828,8 +2869,10 @@ export default function FullChatSurface({
         onClick={compactFanCloseOnAction(onComposerImportImage)}
       >
         <img src="/static/icons/import_image_icon.png" alt="" aria-hidden="true" />
-      </button>
-      <button
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
         className="composer-tool-btn compact-input-tool-item compact-input-tool-item-screenshot"
         type="button"
         aria-label={resolvedScreenshotAriaLabel}
@@ -2841,8 +2884,10 @@ export default function FullChatSurface({
         onClick={compactFanCloseOnAction(onComposerScreenshot)}
       >
         <img src="/static/icons/screenshot_new_icon.png" alt="" aria-hidden="true" />
-      </button>
-      <button
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
         className={`composer-tool-btn composer-galgame-btn compact-input-tool-item compact-input-tool-item-galgame${galgameModeEnabled ? ' is-active' : ''}`}
         type="button"
         aria-label={resolvedGalgameAriaLabel}
@@ -2856,8 +2901,10 @@ export default function FullChatSurface({
         onClick={compactFanToggleOnAction(onGalgameModeToggle)}
       >
         <span className="composer-galgame-btn-glyph" aria-hidden="true">G</span>
-      </button>
-      <button
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
         className={`composer-tool-btn composer-translate-btn compact-input-tool-item compact-input-tool-item-translate${translateEnabled ? ' is-active' : ''}`}
         type="button"
         aria-label={resolvedTranslateAriaLabel}
@@ -2871,8 +2918,10 @@ export default function FullChatSurface({
         onClick={compactFanToggleOnAction(onTranslateToggle)}
       >
         <img src="/static/icons/translate_icon.png" alt="" aria-hidden="true" />
-      </button>
-      <button
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
         className="composer-tool-btn compact-input-tool-item compact-input-tool-item-jukebox"
         type="button"
         aria-label={jukeboxButtonAriaLabel}
@@ -2884,8 +2933,10 @@ export default function FullChatSurface({
         onClick={compactFanCloseOnAction(onJukeboxClick)}
       >
         <img src="/static/icons/jukebox_icon.png" alt="" aria-hidden="true" />
-      </button>
-      <button
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
         className={`composer-tool-btn compact-input-tool-item compact-input-tool-item-export${compactExportHistoryOpen ? ' is-active' : ''}`}
         type="button"
         aria-label={compactExportHistoryButtonLabel}
@@ -2901,14 +2952,16 @@ export default function FullChatSurface({
         <svg viewBox="0 0 1024 1024" width="24" height="24" fill="currentColor" aria-hidden="true">
           <path d="M855.467 501.333c-17.067 0-32 14.934-32 32v198.4c0 70.4-59.734 130.134-130.134 130.134H356.267c-83.2 0-151.467-66.134-151.467-149.334V358.4c0-64 53.333-117.333 117.333-117.333h168.534c17.066 0 32-14.934 32-32s-14.934-32-32-32H322.133c-100.266 0-181.333 81.066-181.333 181.333v352c0 117.333 96 213.333 215.467 213.333h337.066c106.667 0 194.134-87.466 194.134-194.133V533.333c0-17.066-14.934-32-32-32zM680.533 256H761.6L458.667 569.6A30.933 30.933 0 0 0 480 622.933c8.533 0 17.067-4.266 23.467-10.666l305.066-313.6v89.6c0 17.066 14.934 32 32 32s32-14.934 32-32v-147.2c0-27.734-23.466-51.2-51.2-51.2h-140.8c-17.066 0-32 14.933-32 32s14.934 34.133 32 34.133z" />
         </svg>
-      </button>
+      </Button>
       <div
         className="composer-tool-menu compact-input-tool-item compact-input-tool-item-avatar"
         ref={toolMenuRef}
         aria-hidden={getCompactToolWheelAriaHidden(6)}
         data-compact-tool-wheel-slot={getCompactToolWheelSlotValue(6)}
       >
-        <button
+        <Button
+          variant="ghost"
+          size="icon"
           className={`composer-tool-btn composer-emoji-btn${toolMenuOpen || activeToolItem ? ' is-active' : ''}`}
           type="button"
           aria-label={selectedEmojiButtonAriaLabel}
@@ -2941,9 +2994,11 @@ export default function FullChatSurface({
             alt=""
             aria-hidden="true"
           />
-        </button>
+        </Button>
         {activeToolItem ? (
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
             className="composer-tool-clear-btn"
             type="button"
             aria-label={clearAvatarToolAriaLabel}
@@ -2962,7 +3017,7 @@ export default function FullChatSurface({
             }}
           >
             <span className="composer-tool-clear-icon" aria-hidden="true" />
-          </button>
+          </Button>
         ) : null}
       </div>
       {toolMenuOpen && compactInputToolFanOpen ? (
@@ -2979,7 +3034,9 @@ export default function FullChatSurface({
               : 'primary';
             const menuVisual = resolveAvatarToolMenuIconVisual(item, menuVariant);
             return (
-            <button
+            <Button
+              variant="ghost"
+              size="icon"
               key={item.id}
               className={`composer-icon-button${activeAvatarToolId === item.id ? ' is-active' : ''}`}
               type="button"
@@ -3008,7 +3065,7 @@ export default function FullChatSurface({
                 alt=""
                 aria-hidden="true"
               />
-            </button>
+            </Button>
             );
           })}
         </div>
@@ -3039,7 +3096,8 @@ export default function FullChatSurface({
           >
             {galgameOptions.length > 0
               ? galgameOptions.slice(0, 3).map((option, index) => (
-                  <button
+                  <Button
+                    variant="ghost"
                     key={`${index}-${option.label}`}
                     type="button"
                     className="composer-galgame-option"
@@ -3060,11 +3118,12 @@ export default function FullChatSurface({
                   >
                     <span className="composer-galgame-option-label" aria-hidden="true">{option.label}.</span>
                     <span className="composer-galgame-option-text">{option.text}</span>
-                  </button>
+                  </Button>
                 ))
               : galgameOptionsLoading
                 ? ['A', 'B', 'C'].map((label) => (
-                    <button
+                    <Button
+                      variant="ghost"
                       key={label}
                       type="button"
                       className="composer-galgame-option is-placeholder"
@@ -3073,7 +3132,7 @@ export default function FullChatSurface({
                     >
                       <span className="composer-galgame-option-label" aria-hidden="true">{label}.</span>
                       <span className="composer-galgame-option-text">{galgameLoadingLabel}</span>
-                    </button>
+                    </Button>
                   ))
                 : null}
           </div>
@@ -3094,7 +3153,8 @@ export default function FullChatSurface({
               : galgameToggleButtonLabel}
           >
             {choicePrompt.options.slice(0, 3).map((option, index) => (
-              <button
+              <Button
+                variant="ghost"
                 key={`${index}-${option.choice}`}
                 type="button"
                 className="composer-galgame-option composer-choice-option"
@@ -3115,7 +3175,7 @@ export default function FullChatSurface({
                 <span className="composer-galgame-option-text composer-choice-option-text">
                   {option.label}
                 </span>
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -3310,7 +3370,8 @@ export default function FullChatSurface({
               {visitBar.badge ? <span className="full-visit-bar-badge">{visitBar.badge}</span> : null}
               {visitBar.detail ? <span className="full-visit-bar-detail">{visitBar.detail}</span> : null}
               {visitBar.actions.map((action) => (
-                <button
+                <Button
+                  variant="ghost"
                   key={action.id}
                   type="button"
                   className={`full-visit-bar-action is-${action.variant ?? 'secondary'}`}
@@ -3320,7 +3381,7 @@ export default function FullChatSurface({
                   onClick={() => onVisitBarAction?.(action.id)}
                 >
                   {action.label}
-                </button>
+                </Button>
               ))}
             </div>
           ) : null}
@@ -3334,7 +3395,9 @@ export default function FullChatSurface({
                     alt={attachment.alt || ''}
                     loading="lazy"
                   />
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     className="composer-attachment-remove"
                     type="button"
                     aria-label={`${removeAttachmentButtonAriaLabel}: ${attachment.alt || attachment.id}`}
@@ -3403,7 +3466,7 @@ export default function FullChatSurface({
                 >
                   {effectiveCompactChatState === 'input' ? (
                     <>
-                      <textarea
+                      <Textarea
                         className="composer-input"
                         ref={compactInputRef}
                         data-compact-hit-region="true"
@@ -3434,7 +3497,9 @@ export default function FullChatSurface({
                           }
                         }}
                       />
-                      {(!catLocalTextOnly || compactInputHasPayload) ? <button
+                      {(!catLocalTextOnly || compactInputHasPayload) ? <Button
+                        variant="primary"
+                        size="icon"
                         className={`send-button-circle compact-input-tool-toggle${compactInputToolFanOpen ? ' is-open' : ''}`}
                         ref={compactInputToolToggleRef}
                         type={compactInputHasPayload ? 'submit' : 'button'}
@@ -3471,10 +3536,11 @@ export default function FullChatSurface({
                           alt=""
                           aria-hidden="true"
                         />
-                      </button> : null}
+                      </Button> : null}
                     </>
                   ) : (
-                    <button
+                    <Button
+                      variant="ghost"
                       className="compact-chat-capsule-button"
                       type="button"
                       disabled={composerInteractionsDisabled}
@@ -3490,7 +3556,7 @@ export default function FullChatSurface({
                       >
                         {compactPreviewDisplayText}
                       </span>
-                    </button>
+                    </Button>
 	                  )}
 		                </div>
 		                {compactInputToolFanNode}
@@ -3500,7 +3566,7 @@ export default function FullChatSurface({
                 className="composer-input-shell"
                 data-compact-chat-state={effectiveCompactChatState}
               >
-              <textarea
+              <Textarea
                 className="composer-input"
                 placeholder={inputPlaceholder}
                 aria-label={inputPlaceholder}
@@ -3529,7 +3595,9 @@ export default function FullChatSurface({
                 ref={handleComposerBottomBarRef}
               >
                 {!catLocalTextOnly ? <div className="composer-bottom-tools" aria-label={composerToolsAriaLabel}>
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     className="composer-tool-btn"
                     type="button"
                     aria-label={resolvedImportImageAriaLabel}
@@ -3538,9 +3606,11 @@ export default function FullChatSurface({
                     onClick={() => onComposerImportImage?.()}
                   >
                     <img src="/static/icons/import_image_icon.png" alt="" aria-hidden="true" />
-                  </button>
+                  </Button>
                   <span className="composer-tool-divider" aria-hidden="true">|</span>
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     className="composer-tool-btn"
                     type="button"
                     aria-label={resolvedScreenshotAriaLabel}
@@ -3549,7 +3619,7 @@ export default function FullChatSurface({
                     onClick={() => onComposerScreenshot?.()}
                   >
                     <img src="/static/icons/screenshot_new_icon.png" alt="" aria-hidden="true" />
-                  </button>
+                  </Button>
                   {/* 杩欐潯鍒嗛殧绗﹀湪 expanded / compact 涓ゆ€佷笅閮藉父椹诲悓涓€浣嶇疆锛?                      閬垮厤鍒囨崲鏃跺垎闅旂闂儊锛岃鍔ㄧ敾杩囨浮鏇撮『婊?*/}
                   <span className="composer-tool-divider" aria-hidden="true">|</span>
                   {showRightTools ? (
@@ -3572,55 +3642,70 @@ export default function FullChatSurface({
                       {emojiToolMenuNode}
                     </div>
                   ) : (
-                    <div
-                      className={`composer-overflow-menu${composerLayout === 'expanding' ? ' is-leaving' : ''}`}
-                      key="composer-tools-collapsed"
-                      ref={overflowMenuRef}
-                    >
-                      <button
-                        className={`composer-tool-btn composer-overflow-btn${overflowMenuOpen ? ' is-active' : ''}`}
-                        type="button"
-                        aria-label={overflowMenuAriaLabel}
-                        data-neko-tooltip={overflowMenuAriaLabel}
-                        aria-haspopup="true"
-                        aria-expanded={overflowMenuOpen}
-                        disabled={composerInteractionsDisabled}
-                        onClick={() => setOverflowMenuOpen(open => !open)}
+                    <Popover.Root open={overflowMenuOpen} onOpenChange={setOverflowMenuOpen}>
+                      <div
+                        className={`composer-overflow-menu${composerLayout === 'expanding' ? ' is-leaving' : ''}`}
+                        key="composer-tools-collapsed"
+                        ref={overflowMenuRef}
                       >
-                        <svg
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="currentColor"
-                          aria-hidden="true"
-                          focusable="false"
-                        >
-                          <circle cx="6" cy="12" r="2" />
-                          <circle cx="12" cy="12" r="2" />
-                          <circle cx="18" cy="12" r="2" />
-                        </svg>
-                      </button>
-                      {overflowMenuOpen ? (
-                        <div
-                          className="composer-overflow-popover"
-                          role="group"
-                          aria-label={overflowMenuAriaLabel}
-                        >
-                          {galgameToggleButtonNode}
-                          {translateButtonNode}
-                          {jukeboxButtonNode}
-                          {emojiToolMenuNode}
-                        </div>
-                      ) : null}
-                    </div>
+                        <Tooltip content={overflowMenuAriaLabel}>
+                          <Popover.Trigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className={`composer-tool-btn composer-overflow-btn${overflowMenuOpen ? ' is-active' : ''}`}
+                              type="button"
+                              aria-label={overflowMenuAriaLabel}
+                              aria-expanded={overflowMenuOpen}
+                              disabled={composerInteractionsDisabled}
+                            >
+                              <svg
+                                width="20"
+                                height="20"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                                aria-hidden="true"
+                                focusable="false"
+                              >
+                                <circle cx="6" cy="12" r="2" />
+                                <circle cx="12" cy="12" r="2" />
+                                <circle cx="18" cy="12" r="2" />
+                              </svg>
+                            </Button>
+                          </Popover.Trigger>
+                        </Tooltip>
+                        {overflowMenuOpen ? (
+                          <Popover.Portal container={overflowMenuRef} style={{ display: 'contents' }}>
+                            <Popover.Positioner
+                              side="top"
+                              align="end"
+                              sideOffset={6}
+                              collisionAvoidance={{ side: 'none', align: 'none' }}
+                              style={{ display: 'contents' }}
+                            >
+                            <Popover.Popup
+                              className="composer-overflow-popover"
+                              role="group"
+                              aria-label={overflowMenuAriaLabel}
+                            >
+                              {galgameToggleButtonNode}
+                              {translateButtonNode}
+                              {jukeboxButtonNode}
+                              {emojiToolMenuNode}
+                            </Popover.Popup>
+                            </Popover.Positioner>
+                          </Popover.Portal>
+                        ) : null}
+                      </div>
+                    </Popover.Root>
                   )}
                 </div> : null}
                 <div className="composer-send-actions">
                   {audioMessageControl}
                   {!audioMessageActive ? (
-                    <button className="send-button-circle" type="submit" aria-label={sendButtonLabel} disabled={!canSubmit}>
+                    <Button variant="primary" size="icon" className="send-button-circle" type="submit" aria-label={sendButtonLabel} disabled={!canSubmit}>
                       <img src="/static/icons/send_new_icon.png" alt="" aria-hidden="true" />
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               </div>

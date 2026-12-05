@@ -35,7 +35,9 @@ describe('recording draft submission', () => {
     vi.stubGlobal('crypto', {});
     const busy = vi.fn();
     render(<AudioMessageComposer target="YUI" disabled={false} send={vi.fn()} onBusyChange={busy} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Record a voice message' }));
+    const recordButton = screen.getByRole('button', { name: 'Record a voice message' });
+    expect(recordButton).toHaveClass('neko-ui-button', 'neko-ui-button--ghost', 'audio-message-mic');
+    fireEvent.click(recordButton);
     expect(screen.getByRole('alert')).toHaveTextContent('Use HTTPS');
     expect(showStatusToast).toHaveBeenCalledWith(expect.stringContaining('Use HTTPS'), expect.any(Number));
     expect(screen.queryByText('Preparing…')).toBeNull();
@@ -49,6 +51,7 @@ describe('recording draft submission', () => {
     render(<AudioMessageComposer target="YUI" disabled={false} send={send} onBusyChange={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record a voice message' }));
     const stop = await screen.findByRole('button', { name: 'Stop and send' });
+    expect(stop).toHaveClass('neko-ui-button', 'neko-ui-button--primary', 'audio-message-stop');
     expect(send).not.toHaveBeenCalled();
     fireEvent.click(stop);
     fireEvent.click(stop);

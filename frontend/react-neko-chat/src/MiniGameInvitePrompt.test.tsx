@@ -289,7 +289,11 @@ describe('mini-game invitation collapse after a choice', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play now' }));
     fireEvent.click(screen.getByTestId('add-message'));
     expect(inviteRow()?.previousElementSibling).toHaveAttribute('data-message-id', 'assistant-invite-line');
-    expect(inviteRow()?.nextElementSibling).toHaveAttribute('data-message-id', 'assistant-later-line');
+    // Virtualization wraps each message and its trailing prompt in one row.
+    // The next message therefore lives in the next row, not as a direct
+    // sibling of the prompt itself.
+    expect(inviteRow()?.closest('[data-index]')?.nextElementSibling
+      ?.querySelector('[data-message-id="assistant-later-line"]')).not.toBeNull();
   });
 
   it('switches straight to the collapsed line with reduced motion', () => {
