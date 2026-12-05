@@ -87,6 +87,7 @@ _CHOICES = {
     "--nts-chat-bg-repeat": frozenset({"no-repeat", "repeat", "repeat-x", "repeat-y"}),
     "--nts-corner-style": frozenset({"round", "continuous"}),
     "--nts-bubble-veil": frozenset({"0", "1"}),
+    "--nts-glass-scene": frozenset({"theme", "aurora", "ocean"}),
 }
 _LIMITS = {
     "--nts-chat-opacity": ("", 1),
@@ -207,6 +208,7 @@ _UI_RESOURCES = {
         "panel_blur": _PANEL_BLUR, "bubble_filter": "--nts-bubble-glass-filter",
         "sweep": "--nts-glass-sheen", "noise": _GLASS_NOISE, "specular": "--nts-glass-specular",
         "ambient": "--nts-ambient-glow", "caustic": "--nts-glass-caustic",
+        "scene": "--nts-glass-scene",
     },
 }
 _store_lock = threading.Lock()

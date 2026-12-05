@@ -2,9 +2,9 @@
 
 把 [design-systems](https://github.com/ruiqichenbiec/design-systems) 项目里「透镜 Lens」体系的液态玻璃配方，移植成 N.E.K.O 的 v2 主题包。源码在 [`assets/themes/liquid-glass-lens/`](https://github.com/Project-N-E-K-O/N.E.K.O/tree/main/assets/themes/liquid-glass-lens)，成品是 [`assets/themes/liquid-glass-lens.zip`](https://github.com/Project-N-E-K-O/N.E.K.O/blob/main/assets/themes/liquid-glass-lens.zip)。
 
-![Light (day scene)](https://raw.githubusercontent.com/Project-N-E-K-O/N.E.K.O/main/assets/themes/liquid-glass-lens/docs/lens-light.png)
+![Light (CSS fallback)](https://raw.githubusercontent.com/Project-N-E-K-O/N.E.K.O/main/assets/themes/liquid-glass-lens/docs/lens-light.png)
 
-![Dark (ocean scene)](https://raw.githubusercontent.com/Project-N-E-K-O/N.E.K.O/main/assets/themes/liquid-glass-lens/docs/lens-dark.png)
+![Dark (CSS fallback)](https://raw.githubusercontent.com/Project-N-E-K-O/N.E.K.O/main/assets/themes/liquid-glass-lens/docs/lens-dark.png)
 
 ## Lens 配方 → N.E.K.O 参数映射
 
@@ -22,8 +22,8 @@ Lens 的「厚玻璃」材质参数（refraction .90 / fog .24 / dispersion .65�
 | 弹性动效 | `--lg-ease-spring` | （主题包不控制缓动） | 主题侧以 13s `neko-package-glass` 扫掠动画代替 |
 | 主题色 | `#2875ed` / `#2576e8` | `chrome.accent` / `message.link` | `#2875ed` / `#2576e8` |
 | 文字 | `#22252b` / `#6b7079` | `assistant-bubble.text` / `composer.placeholder` | 同值 |
-| 白昼 / 深海场景 | `#cfdeed` / `#193f64` | `chat.gradient` + 各填充 | 青→桃（浅）/ 蓝→靛（深）渐变环境 |
-| 面板圆角 | `--lg-radius-panel: 34px` | `chat.panel_radius` + `corner_style` | `30px` + `continuous`（方圆） |
+| 白昼 / 深海场景 | `#cfdeed` / `#193f64` | `chat.gradient` + 各填充 | CSS 回退为青→桃（浅）/ 蓝→靛（深）；WebGL 使用 Lens aurora/ocean 预设 |
+| 面板圆角 | `--lg-radius-panel: 34px` | `chat.panel_radius` + `corner_style` | `34px` + `continuous`（方圆） |
 
 React 前端包含一套 **Lens 风格的 WebGL2 实折射渲染器**（见下节「WebGL 实折射档」），覆盖折射、色散、菲涅尔与指针高光等核心效果，但不是 Lens 引擎及其全部材质能力的逐字移植。支持的主题字段会映射到渲染器；其余 CSS 材质效果仍由主题样式层负责。不支持 WebGL2 或关闭开关时，自动回落到本主题包的 CSS 玻璃层。
 
@@ -44,7 +44,7 @@ python3 scripts/build_liquid_glass_lens.py
 python3 scripts/build_liquid_glass_lens.py --preview
 ```
 
-- 源码：`assets/themes/liquid-glass-lens/assets/neko/ui/*.json`（21 个资源文件，浅/深两套各 95 个变量）。
+- 源码：`assets/themes/liquid-glass-lens/assets/neko/ui/*.json`（21 个资源文件，浅/深两套各 96 个变量）。
 - `build.py` 只打包 `manifest.json` + `assets/neko/ui/*.json`；`preview.html`、`docs/` 不会进包。
 - `preview.html` 用浏览器直接打开即可看 CSS 材质（浅/深切换按钮 + 指针跟随高光）。`--preview` 会先重建 ZIP，避免读取旧包；其中的合成公式是 `frontend/react-neko-chat/src/styles.css` 的代表性快照，不是自动同步的副本，修改样式规则后需人工核对。
 
@@ -69,7 +69,7 @@ store.set_active_package(digest, effects_enabled=True)
 
 ## 校验
 
-- `services.theme_packages.parse_package()` 解析通过：21 个资源文件、浅/深各 95 变量、0 个被忽略字段。
+- `services.theme_packages.parse_package()` 解析通过：21 个资源文件、浅/深各 96 变量、0 个被忽略字段。
 - `tests/unit/test_theme_packages.py` 与 `tests/frontend/test_theme_packages.py` 全部通过；浏览器用例由 Playwright job 执行。
 - 无头 Chromium 计算样式核验：折射 filter、squircle 圆角（`superellipse(2)`）、五层玻璃叠加（焦散/扫掠/环境/镜面/噪点）、13s 扫掠动画、Lens 主题色 `#2875ed` 均按预期生效。
 
@@ -80,9 +80,9 @@ Lens 风格的 WebGL2 渲染器位于 [`frontend/react-neko-chat/src/liquid-glas
 | 模块 | 作用 |
 | --- | --- |
 | `renderer.ts` | GlassRenderer：Lens GLSL（SDF 圆角盒、斯涅尔折射 1/1.45、厚度 18+57·refraction、RGB 分离色散、菲涅尔、双向光照、焦散、指针滑光、AA）+ 三通道 ping-pong 合成（场景 → 每片透镜局部重折射 → 屏幕） |
-| `scene.ts` | 把主题包变量（`--nts-chat-bg`/`--nts-chat-gradient`/`--nts-chat-bg-image` 及其布局字段）+ Lens 风格彩带画法（4 条贝塞尔彩带 + 发光）画成 2D 场景纹理；深浅模式各取一版调色板，并导出 WebGL 材质参数 |
+| `scene.ts` | 把主题包变量（`--nts-chat-bg`/`--nts-chat-gradient`/`--nts-chat-bg-image` 及其布局字段）+ Lens 风格彩带画法（4 条贝塞尔彩带 + 发光）画成 2D 场景纹理；`glass.scene=theme` 使用主题派生调色板，`aurora`/`ocean` 使用 Lens 的精确预设调色板，并导出 WebGL 材质参数 |
 | `jelly-physics.ts` / `jelly.ts` | 弹性按压动效：气泡与输入框按下时 `uBend`/`uPressure` 联动透镜形变（`--jelly-matrix` 弹性矩阵） |
-| `tagging.ts` | 把 `.message-list`（panel）、`.message-bubble`（free）、`.system-chip`（small）、`.composer-input-shell` / `.window-topbar`（dock）自动标成 `data-glass` 几何 |
+| `tagging.ts` | 把 `.message-list`（panel）、`.message-bubble`（bubble）、`.system-chip`（small）、`.composer-input-shell` / `.window-topbar`（dock）自动标成 `data-glass` 几何；bubble 使用独立材质深度与 tint，不再复用 free 层 |
 | `useLiquidGlass.ts` | React 钩子：仅在完整聊天窗口挂 canvas（z-index -1，DOM 之上照常交互）；监听主题切换 / 深浅模式 / `/api/theme-packages/changes` 的 `webgl` SSE 事件，并以 `neko:liquid-glass` 广播/localStorage 作为本地即时通道；卸载即完全清理 |
 
 **行为设计**：渲染器就绪时给 `.chat-window` 打 `data-liquid-glass="webgl"`，CSS 侧在该属性下收敛自家玻璃层（`chat-body::before`、面板/气泡底色、backdrop-filter），让 WebGL 画面透出。WebGL2 不可用、上下文反复丢失（≥3 次/60s 判定硬失败）或用户关闭开关时，主题包的 CSS 玻璃层接管。
@@ -95,9 +95,10 @@ Lens 风格的 WebGL2 渲染器位于 [`frontend/react-neko-chat/src/liquid-glas
 | --- | --- | --- |
 | `glass.lens` | `--nts-glass-lens` | `refraction`（镜深/折射强度） |
 | `glass.dispersion` | `--nts-glass-dispersion` | `dispersion` |
+| `glass.scene` | `--nts-glass-scene` | `theme` / `aurora` / `ocean` 场景与调色板；preset 场景关闭语义流动态 |
 | `--nts-glass-fog` | 自定义渲染宿主变量 | Lens 材质雾化 `fog`；v2 主题包不发射，缺省为 `0.24`。`glass.filter` / `chat.blur` 的 CSS 模糊不参与此映射 |
 | `glass.thickness` | `--nts-glass-thickness` | 仅 CSS 回退档使用，不参与 WebGL 折射公式 |
-| `glass.panel_tint` → `glass.bubble_tint` → `chat.tint` | `--nts-panel-glass-tint` / `--nts-bubble-glass-tint` / `--nts-glass-tint` | 归一化 `tint` |
+| `glass.panel_tint` → `glass.bubble_tint` → `chat.tint` | `--nts-panel-glass-tint` / `--nts-bubble-glass-tint` / `--nts-glass-tint` | panel/bubble/chat 归一化 `tint`；bubble 材质使用 `bubble_tint` |
 | `glass.rim` | `--nts-glass-rim` | 仅作为 emission 的回退色，不再生成独立的 WebGL rim 材质 |
 | `glass.highlight` | `--nts-glass-highlight` | `highlight` |
 | `chat.glow_color` | `--nts-panel-glow-color` | `emission`；缺省时使用 rim，再缺省使用渲染器默认绿色 |
@@ -108,8 +109,8 @@ Lens 风格的 WebGL2 渲染器位于 [`frontend/react-neko-chat/src/liquid-glas
 
 ## 校验（WebGL 档）
 
-- `frontend/react-neko-chat`：`tsc -b --noEmit` 零错误；`vitest run src/liquid-glass` 全部通过（弹性物理、标记/un 标记、渐变与颜色解析、材质/图片布局映射、开关读取、动态、脏矩形与 shader 公式）。
-- 无头 Chromium（挂载宿主页）实测：7 个 `data-glass` 几何（panel/dock/free 分级正确）、按压弹性注册、`--jelly-matrix` 写入、深浅模式切换、SSE/广播开关切换（关闭→CSS 玻璃恢复 blur(18px)；重开→重挂载）、localStorage 预选关闭→不挂载；GL 侧程序/顶点缓冲/纹理内容/绘制调用均用 `getParameter`/`readPixels` 逐项核实，`gl.getError()==0`。
+- `frontend/react-neko-chat`：`tsc -b --noEmit` 零错误；`vitest run src/liquid-glass` 158/158 通过（弹性物理、标记/un 标记、渐变与颜色解析、材质/图片布局映射、开关读取、动态、脏矩形与 shader 公式）。
+- 无头 Chromium（挂载宿主页）实测：7 个 `data-glass` 几何（panel/dock/bubble 分级正确）、按压弹性注册、`--jelly-matrix` 写入、深浅模式切换、SSE/广播开关切换（关闭→CSS 玻璃恢复 blur(18px)；重开→重挂载）、localStorage 预选关闭→不挂载；GL 侧程序/顶点缓冲/纹理内容/绘制调用均用 `getParameter`/`readPixels` 逐项核实，`gl.getError()==0`。
 - 像素级对比：本机 Chromium/SwiftShader 连最小三角形都无法栅格化，故改用 Mesa llvmpipe EGL 独立渲染同一场景纹理与面板几何。修复前 N.E.K.O 与 Lens 在 6 个采样点的 CIE76 最大差为 7.70；恢复 Lens 原始 bevel/thickness 公式并移除自适应 tint 与额外 rim 后，6 点差值全部为 `0.0`，像素逐一一致。该对比是离屏 shader 级验证，不替代有 GPU 的浏览器整窗截图。
 
 ## 性能优化（2026-12-05）
@@ -119,6 +120,7 @@ Lens 风格的 WebGL2 渲染器位于 [`frontend/react-neko-chat/src/liquid-glas
 - 渲染器缓存 VAO attribute 绑定、program uniform location、舞台矩形、祖先样式/透明度/clip/depth；镜片循环外只上传一次帧内不变 uniform，镜片内仍逐个上传 `uBox`、`uOptic` 等几何相关值。
 - 指针/滚动只复用已缓存几何；有限入场动画按关键帧属性分类，安全属性走定向几何刷新，其他属性才回退全量扫描。窗口滚动只标脏舞台矩形，不重算全部镜片。
 - 局部 blit 后恢复目标 `DRAW_FRAMEBUFFER`，等价于基线每个镜片前的 `FRAMEBUFFER` 绑定，同时复用 scissor；主题/DPR 变化仍显式刷新材质与舞台矩形，主题切换保留基线全量几何刷新语义。
+- 滚动后保留 180ms 几何 wake window，确保合成器滚动与固定 WebGL canvas 不错帧；窗口滚动仍只标脏舞台矩形。滚动条状态移到独立子组件，滚动不再触发整条消息列表的 React 重渲染。
 - Jelly 只遍历活跃 body，并跳过未变化的 `--jelly-matrix` 写入；标签 observer 只处理新增/移除子树，不再每次全聊天扫描。
 - WebGL 档跳过不可见的 CSS 指针光/滚动状态写入，避免无意义 style mutation 唤醒渲染器。
 
@@ -131,3 +133,11 @@ python scripts/benchmark_liquid_glass.py --repo /path/to/base --out /tmp/lg-base
 python scripts/benchmark_liquid_glass.py --repo /path/to/candidate --out /tmp/lg-candidate
 python scripts/compare_liquid_glass_baselines.py /tmp/lg-base /tmp/lg-candidate --enforce-metrics
 ```
+
+## 交互与视觉修复（2026-12-05）
+
+- **滚动对齐**：滚动条 thumb 独立持有状态，`MessageList` 不再因滚动 setState；滚动事件额外开启 180ms 几何刷新窗口，覆盖合成器滚动事件合并/延迟派发，避免气泡背景落后文字一帧。
+- **按压果冻**：气泡使用独立 `bubble` 材质；静止按压从均匀放大改为面积守恒的竖向压缩/横向扩张，抬起后弹性归位。拖动仍保留 Lens 的 5px 回弹轨迹；系统 `prefers-reduced-motion` 下仍按既有规则禁用 DOM transform。
+- **Lens 视觉**：内置主题通过 `glass.scene=aurora/ocean` 使用 Lens 的精确预设调色板与高光色；preset 场景关闭 streaming/completion 语义液面，气泡只保留厚玻璃折射与按压形变。自定义主题仍使用 `theme` 场景并保留语义动效。
+- **圆角**：panel 34px、bubble 24px、composer 27px，对齐 Lens 的 panel/lens/pill 视觉层级。
+- **性能回归门禁**：同一 benchmark 脚本顺序生成 clean baseline 与候选，32/32 场景像素零差、32/32 bandwidth ratio=1.0；timing geomean=0.846、median=0.945，21/32 场景更快，其余在容差内。

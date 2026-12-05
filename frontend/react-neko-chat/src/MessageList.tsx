@@ -1,5 +1,16 @@
 import { useChatScreenVisibility } from './ChatScreenVisibility';
-import { Fragment, useRef, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import MessageBubble from './MessageBubble';
 import ScreenObservationExposure, { getScreenObservationAnchorIds } from './ScreenObservationExposure';
 import ThinkingDots from './ThinkingDots';
@@ -19,6 +30,72 @@ type MessageListProps = {
   /** Extra rows rendered right after a message (e.g. an answered invitation trace). */
   renderAfterMessage?: (message: ChatMessage) => ReactNode;
 };
+
+interface MessageListScrollbarHandle {
+  update(show: boolean): void;
+  reveal(): void;
+}
+
+/**
+ * The thumb owns its own state so scrolling never re-renders the message list.
+ * That keeps DOM text, bubble transforms and the fixed WebGL canvas in the same
+ * compositor frame instead of queueing a React render behind every scroll event.
+ */
+const MessageListScrollbar = forwardRef<MessageListScrollbarHandle, { containerRef: RefObject<HTMLDivElement> }>(
+  function MessageListScrollbar({ containerRef }, ref) {
+    const timerRef = useRef<number | null>(null);
+    const [state, setState] = useState({ visible: false, top: 0, height: 0, scrollable: false });
+
+    const clearTimer = useCallback(() => {
+      if (timerRef.current === null) return;
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }, []);
+
+    const update = useCallback((show: boolean) => {
+      const container = containerRef.current;
+      if (!container) return;
+      const scrollableHeight = container.scrollHeight - container.clientHeight;
+      if (scrollableHeight <= 1 || container.clientHeight <= 0 || container.scrollHeight <= 0) {
+        clearTimer();
+        setState(prev => (
+          prev.scrollable || prev.visible
+            ? { visible: false, top: 0, height: 0, scrollable: false }
+            : prev
+        ));
+        return;
+      }
+      const height = Math.max(28, Math.round((container.clientHeight / container.scrollHeight) * container.clientHeight));
+      const top = Math.round((container.scrollTop / scrollableHeight) * (container.clientHeight - height));
+      setState(prev => {
+        if (prev.visible === show && prev.scrollable && prev.top === top && prev.height === height) return prev;
+        return { visible: show, top, height, scrollable: true };
+      });
+    }, [clearTimer, containerRef]);
+
+    const reveal = useCallback(() => {
+      update(true);
+      clearTimer();
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        update(false);
+      }, 760);
+    }, [clearTimer, update]);
+
+    useImperativeHandle(ref, () => ({ update, reveal }), [reveal, update]);
+    useEffect(() => () => clearTimer(), [clearTimer]);
+
+    if (!state.scrollable) return null;
+    return (
+      <div
+        className="message-list-scroll-thumb"
+        data-message-list-scrollbar-visible={state.visible ? 'true' : undefined}
+        style={{ height: `${state.height}px`, transform: `translateY(${state.top}px)` }}
+        aria-hidden="true"
+      />
+    );
+  },
+);
 
 function shouldGroupWithPrevious(current: ChatMessage, previous?: ChatMessage) {
   if (!previous) return false;
@@ -45,14 +122,8 @@ export default function MessageList({
 }: MessageListProps) {
   const { isMessageHidden } = useChatScreenVisibility();
   const containerRef = useRef<HTMLDivElement>(null);
+  const scrollbarRef = useRef<MessageListScrollbarHandle>(null);
   const shouldScrollRef = useRef(true);
-  const scrollbarTimerRef = useRef<number | null>(null);
-  const [scrollbarState, setScrollbarState] = useState({
-    visible: false,
-    top: 0,
-    height: 0,
-    scrollable: false,
-  });
 
   const displayMessages = useMemo(
     () => messages.filter(message => !isMessageHidden(message) && hasVisibleMessageContent(message)).slice(-MAX_DISPLAY_MESSAGES),
@@ -82,49 +153,6 @@ export default function MessageList({
     container.scrollTop = container.scrollHeight;
   }, [displayMessages, thinking, footerKey]);
 
-  function clearScrollbarTimer() {
-    if (scrollbarTimerRef.current === null) return;
-    window.clearTimeout(scrollbarTimerRef.current);
-    scrollbarTimerRef.current = null;
-  }
-
-  function updateFloatingScrollbar(show: boolean) {
-    const container = containerRef.current;
-    if (!container) return;
-    const scrollableHeight = container.scrollHeight - container.clientHeight;
-    if (scrollableHeight <= 1 || container.clientHeight <= 0 || container.scrollHeight <= 0) {
-      clearScrollbarTimer();
-      setScrollbarState(prev => (
-        prev.scrollable || prev.visible
-          ? { visible: false, top: 0, height: 0, scrollable: false }
-          : prev
-      ));
-      return;
-    }
-    const height = Math.max(28, Math.round((container.clientHeight / container.scrollHeight) * container.clientHeight));
-    const top = Math.round((container.scrollTop / scrollableHeight) * (container.clientHeight - height));
-    setScrollbarState(prev => {
-      if (
-        prev.visible === show
-        && prev.scrollable
-        && prev.top === top
-        && prev.height === height
-      ) {
-        return prev;
-      }
-      return { visible: show, top, height, scrollable: true };
-    });
-  }
-
-  function revealFloatingScrollbar() {
-    updateFloatingScrollbar(true);
-    clearScrollbarTimer();
-    scrollbarTimerRef.current = window.setTimeout(() => {
-      scrollbarTimerRef.current = null;
-      updateFloatingScrollbar(false);
-    }, 760);
-  }
-
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -133,7 +161,7 @@ export default function MessageList({
       if (shouldScrollRef.current) {
         container.scrollTop = container.scrollHeight;
       }
-      updateFloatingScrollbar(false);
+      scrollbarRef.current?.update(false);
     });
 
     // 同时观察容器自身：galgame 模式开关 / 选项面板展开收起时
@@ -148,12 +176,8 @@ export default function MessageList({
   }, [observedMessageKey, footerKey]);
 
   useEffect(() => {
-    updateFloatingScrollbar(false);
+    scrollbarRef.current?.update(false);
   }, [displayMessages]);
-
-  useEffect(() => () => {
-    clearScrollbarTimer();
-  }, []);
 
   const handleScroll = () => {
     const container = containerRef.current;
@@ -162,12 +186,7 @@ export default function MessageList({
     const isNearBottom =
       container.scrollHeight - container.scrollTop - container.clientHeight < 60;
     shouldScrollRef.current = isNearBottom;
-    revealFloatingScrollbar();
-  };
-
-  const scrollThumbStyle = {
-    height: `${scrollbarState.height}px`,
-    transform: `translateY(${scrollbarState.top}px)`,
+    scrollbarRef.current?.reveal();
   };
 
   if (displayMessages.length === 0 && !thinking && !footer) {
@@ -175,14 +194,7 @@ export default function MessageList({
       <div className="message-list-shell" data-neko-capture-mask="history">
         <div className="message-list" ref={containerRef} aria-label={ariaLabel}>
         </div>
-        {scrollbarState.scrollable ? (
-          <div
-            className="message-list-scroll-thumb"
-            data-message-list-scrollbar-visible={scrollbarState.visible ? 'true' : undefined}
-            style={scrollThumbStyle}
-            aria-hidden="true"
-          />
-        ) : null}
+        <MessageListScrollbar ref={scrollbarRef} containerRef={containerRef} />
       </div>
     );
   }
@@ -216,14 +228,7 @@ export default function MessageList({
           </article>
         ) : null}
       </div>
-      {scrollbarState.scrollable ? (
-        <div
-          className="message-list-scroll-thumb"
-          data-message-list-scrollbar-visible={scrollbarState.visible ? 'true' : undefined}
-          style={scrollThumbStyle}
-          aria-hidden="true"
-        />
-      ) : null}
+      <MessageListScrollbar ref={scrollbarRef} containerRef={containerRef} />
     </div>
   );
 }

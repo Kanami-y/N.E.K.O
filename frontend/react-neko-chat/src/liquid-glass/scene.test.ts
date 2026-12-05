@@ -24,6 +24,7 @@ function stubComputedStyle(vars: Record<string, string>, dark: boolean) {
 function sceneTheme(overrides: Partial<GlassSceneTheme> = {}): GlassSceneTheme {
   return {
     dark: false,
+    scene: 'theme',
     background: '#f7f8fa',
     gradient: {
       angle: 165,
@@ -554,5 +555,14 @@ describe('paletteFromTheme', () => {
     const palette = paletteFromTheme(sceneTheme());
     expect(palette).toHaveLength(6);
     for (const color of palette) expect(parseColor(color)).not.toBeNull();
+  });
+
+  it('uses the exact Lens aurora and ocean palettes for preset scenes', () => {
+    expect(paletteFromTheme(sceneTheme({ scene: 'aurora' }))).toEqual([
+      '#d3e8e3', '#badde8', '#9db7dc', '#929ee0', '#d3b4d2', '#eccbc1',
+    ]);
+    expect(paletteFromTheme(sceneTheme({ scene: 'ocean', dark: true }))).toEqual([
+      '#326975', '#286d85', '#225879', '#293e68', '#4a5486', '#7184a3',
+    ]);
   });
 });
