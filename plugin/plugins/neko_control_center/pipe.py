@@ -6,15 +6,21 @@ import asyncio
 import ctypes
 import json
 import os
+import socket
+import stat
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Protocol
 
+from .manager import current_platform
+
 DEFAULT_PIPE_NAMES = (
     r"\\.\pipe\NekoControlCenter.Native.Settings.v1",
     r"\\.\pipe\LyricIsland.Native.Settings.v1",
 )
+UNIX_SOCKET_NAME = "neko-control-center.sock"
+MAX_UNIX_SOCKET_PATH_BYTES = 103
 MAX_REQUEST_BYTES = 16 * 1024
 MAX_RESPONSE_BYTES = 1024 * 1024
 
@@ -108,18 +114,124 @@ class WindowsPipeTransport:
         os.close(fd)
 
 
+def default_pipe_candidates(*, env: dict[str, str] | None = None, platform_name: str | None = None) -> tuple[str, ...]:
+    """Select the OS-local IPC endpoint without importing Windows-only modules."""
+
+    name = current_platform() if platform_name is None else platform_name
+    if name == "windows":
+        return DEFAULT_PIPE_NAMES
+    environment = os.environ if env is None else env
+    if name == "macos":
+        # Darwin's libc sockaddr_un is 104 bytes including the NUL terminator.
+        private_tmp = environment.get("TMPDIR", "").strip()
+        if private_tmp:
+            directory = private_tmp
+        else:
+            import tempfile
+
+            directory = tempfile.gettempdir()
+        return (os.path.join(directory, UNIX_SOCKET_NAME),)
+    runtime = environment.get("XDG_RUNTIME_DIR", "").strip()
+    if runtime:
+        return (os.path.join(runtime, UNIX_SOCKET_NAME),)
+    home = environment.get("HOME", "").strip()
+    if home:
+        return (os.path.join(home, ".cache", UNIX_SOCKET_NAME),)
+    return ()
+
+
+class UnixSocketTransport:
+    """Blocking-bounded AF_UNIX client used inside worker threads."""
+
+    def __init__(self) -> None:
+        self._uid = os.getuid() if hasattr(os, "getuid") else None
+
+    @staticmethod
+    def _validate_path(path: str) -> bytes:
+        if not path or "\x00" in path:
+            raise PipeError("pipe_unavailable")
+        encoded = os.fsencode(path)
+        if len(encoded) > MAX_UNIX_SOCKET_PATH_BYTES:
+            raise PipeError("pipe_path_too_long")
+        return encoded
+
+    def _validate_socket(self, path: str) -> None:
+        self._validate_path(path)
+        try:
+            info = os.stat(path, follow_symlinks=False)
+        except OSError as exc:
+            raise PipeError("pipe_not_found") from exc
+        if not stat.S_ISSOCK(info.st_mode):
+            raise PipeError("pipe_unavailable")
+        if self._uid is not None and info.st_uid != self._uid:
+            raise PipeError("pipe_permission_denied")
+        if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            raise PipeError("pipe_permission_denied")
+
+    def wait_and_open(self, path: str, timeout_seconds: float) -> int:
+        encoded = self._validate_path(path)
+        deadline = time.monotonic() + max(0.01, timeout_seconds)
+        while True:
+            try:
+                self._validate_socket(path)
+                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                try:
+                    sock.settimeout(max(0.01, deadline - time.monotonic()))
+                    sock.connect(encoded)
+                    fd = sock.detach()
+                    os.set_blocking(fd, False)
+                    return fd
+                finally:
+                    sock.close()
+            except PipeError:
+                raise
+            except OSError as exc:
+                if time.monotonic() >= deadline:
+                    raise PipeError("pipe_not_found") from exc
+                time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
+
+    def write(self, fd: int, data: bytes) -> int:
+        try:
+            return os.write(fd, data)
+        except BlockingIOError:
+            return 0
+        except OSError as exc:
+            raise PipeError("pipe_disconnected") from exc
+
+    def peek(self, fd: int) -> int:
+        try:
+            return len(socket.socket(fileno=os.dup(fd)).recv(4096, socket.MSG_PEEK | socket.MSG_DONTWAIT))
+        except BlockingIOError:
+            return 0
+        except OSError as exc:
+            raise PipeError("pipe_disconnected") from exc
+
+    def read(self, fd: int, size: int) -> bytes:
+        try:
+            return os.read(fd, size)
+        except BlockingIOError:
+            return b""
+        except OSError as exc:
+            raise PipeError("pipe_disconnected") from exc
+
+    def close(self, fd: int) -> None:
+        os.close(fd)
+
+
 @dataclass(frozen=True)
 class PipeConfig:
     pipe_name: str = ""
     attempt_timeout_seconds: float = 1.0
     total_timeout_seconds: float = 4.0
     retry_delay_seconds: float = 0.12
+    env: dict[str, str] | None = None
+    platform_name: str | None = None
 
     @property
     def candidates(self) -> tuple[str, ...]:
         if self.pipe_name:
             return (self.pipe_name,)
-        return DEFAULT_PIPE_NAMES
+        return default_pipe_candidates(env=self.env, platform_name=self.platform_name)
 
 
 @dataclass(frozen=True)
@@ -145,6 +257,8 @@ class NativeState:
     software_update: Any = None
     probed_at: str = ""
     error_code: str | None = None
+    platform: str = "windows"
+    transport: str = "named_pipe"
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -160,6 +274,8 @@ class NativeState:
             "software_update": self.software_update,
             "probed_at": self.probed_at,
             "error_code": self.error_code,
+            "platform": self.platform,
+            "transport": self.transport,
         }
 
 
@@ -177,17 +293,21 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def parse_native_state(response: Any, *, pipe_name: str | None = None) -> NativeState:
+def parse_native_state(response: Any, *, pipe_name: str | None = None, platform_name: str | None = None) -> NativeState:
     """Validate a state response without inventing missing process identity."""
 
     probed_at = _utc_now()
+    platform_name = current_platform() if platform_name is None else platform_name
+    unix = platform_name != "windows"
+    details = {"pipe_name": pipe_name, "platform": platform_name, "transport": "unix_socket" if unix else "named_pipe"}
     if not isinstance(response, dict):
-        return NativeState(False, pipe_name=pipe_name, probed_at=probed_at, error_code="protocol_error")
+        return NativeState(False, probed_at=probed_at, error_code="protocol_error", **details)
     if response.get("success") is not True:
         message = response.get("message")
         return NativeState(
             False,
             pipe_name=pipe_name,
+            **details,
             probed_at=probed_at,
             error_code="protocol_error",
             software_update={"message": message} if isinstance(message, str) else None,
@@ -197,12 +317,12 @@ def parse_native_state(response: Any, *, pipe_name: str | None = None) -> Native
     process_id = response.get("processId")
     module_ready = response.get("moduleReady")
     if isinstance(version, bool) or not isinstance(version, (str, int)):
-        return NativeState(False, pipe_name=pipe_name, probed_at=probed_at, error_code="protocol_error")
+        return NativeState(False, probed_at=probed_at, error_code="protocol_error", **details)
     if isinstance(version, str) and not version.strip():
-        return NativeState(False, pipe_name=pipe_name, probed_at=probed_at, error_code="protocol_error")
+        return NativeState(False, probed_at=probed_at, error_code="protocol_error", **details)
     if not isinstance(process_id, int) or isinstance(process_id, bool) or process_id <= 0:
         return NativeState(False, pipe_name=pipe_name, probed_at=probed_at, error_code="protocol_error")
-    if not isinstance(module_ready, bool):
+    if not isinstance(module_ready, bool) and not (unix and module_ready is None):
         return NativeState(False, pipe_name=pipe_name, probed_at=probed_at, error_code="protocol_error")
 
     raw_module_errors = response.get("moduleErrors")
@@ -216,7 +336,7 @@ def parse_native_state(response: Any, *, pipe_name: str | None = None) -> Native
     island_visible = response.get("islandVisible")
     return NativeState(
         available=True,
-        pipe_name=pipe_name,
+        **details,
         version=version,
         native_process_id=process_id,
         module_ready=module_ready,
@@ -232,12 +352,13 @@ def parse_native_state(response: Any, *, pipe_name: str | None = None) -> Native
 class NamedPipeClient:
     """Send one JSON line and read one JSON line with bounded retries."""
 
-    def __init__(self, transport: PipeTransport | None = None) -> None:
+    def __init__(self, transport: PipeTransport | None = None, *, platform_name: str | None = None) -> None:
         self._transport = transport
+        self._platform_name = platform_name or current_platform()
 
     def _get_transport(self) -> PipeTransport:
         if self._transport is None:
-            self._transport = WindowsPipeTransport()
+            self._transport = WindowsPipeTransport() if self._platform_name == "windows" else UnixSocketTransport()
         return self._transport
 
     async def request(
@@ -249,14 +370,14 @@ class NamedPipeClient:
         read_only: bool = False,
     ) -> PipeResult:
         cfg = config or PipeConfig()
-        if os.name != "nt" and self._transport is None:
-            return PipeResult(False, None, None, "unsupported_platform", 0)
-
-        payload = json.dumps(
-            {"version": 1, "command": command, "value": value},
-            ensure_ascii=False,
-            separators=(",", ":"),
-        ).encode("utf-8") + b"\n"
+        payload = (
+            json.dumps(
+                {"version": 1, "command": command, "value": value},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode("utf-8")
+            + b"\n"
+        )
         if len(payload) > MAX_REQUEST_BYTES:
             return PipeResult(False, None, None, "request_too_large", 0)
 
@@ -266,7 +387,13 @@ class NamedPipeClient:
         last_error = "pipe_unavailable"
         last_pipe: str | None = None
 
-        for pipe_name in cfg.candidates:
+        request_platform = cfg.platform_name or self._platform_name
+        candidates = (
+            (cfg.pipe_name,) if cfg.pipe_name else default_pipe_candidates(env=cfg.env, platform_name=request_platform)
+        )
+        if not candidates:
+            return PipeResult(False, None, None, "pipe_unavailable", 0)
+        for pipe_name in candidates:
             for _ in range(max_attempts_per_pipe):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -344,13 +471,16 @@ class NamedPipeClient:
 
     async def probe_state(self, config: PipeConfig | None = None) -> NativeState:
         result = await self.request("state", config=config, read_only=True)
+        platform_name = (config.platform_name if config else None) or self._platform_name
         if result.response is not None:
-            state = parse_native_state(result.response, pipe_name=result.pipe_name)
+            state = parse_native_state(result.response, pipe_name=result.pipe_name, platform_name=platform_name)
             if state.available or result.delivered:
                 return state
         return NativeState(
             False,
             pipe_name=result.pipe_name,
+            platform=platform_name,
+            transport="unix_socket" if platform_name != "windows" else "named_pipe",
             probed_at=_utc_now(),
             error_code=result.error_code or "pipe_unavailable",
         )

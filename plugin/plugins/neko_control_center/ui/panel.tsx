@@ -33,6 +33,8 @@ type CenterConfig = {
 
 type CenterState = {
   mode?: "managed" | "attached" | "detached" | string
+  platform?: string
+  transport?: string
   running?: boolean
   managed?: {
     managed?: boolean
@@ -43,6 +45,7 @@ type CenterState = {
   }
   native?: {
     available?: boolean
+    pipe_name?: string | null
     version?: string | number | null
     native_process_id?: number | null
     module_ready?: boolean | null
@@ -103,6 +106,8 @@ function errorMessage(err: unknown, t: (key: string) => string): string {
     config_update_failed: "panel.errors.configUpdateFailed",
     open_directory_failed: "panel.errors.openDirectoryFailed",
     opener_unavailable: "panel.errors.openerUnavailable",
+    pipe_permission_denied: "panel.errors.pipePermissionDenied",
+    pipe_path_too_long: "panel.errors.pipePathTooLong",
   }
   return t(known[raw] || "panel.errors.unknown")
 }
@@ -113,6 +118,7 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
   const config = safeState.config || {}
   const native = safeState.native || {}
   const capabilities = safeState.capabilities || {}
+  const isWindows = safeState.platform === "windows"
   const logs = Array.isArray(safeState.logs) ? safeState.logs : []
   const toast = useToast()
   const confirm = useConfirm()
@@ -228,6 +234,7 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
         </Alert>
       ) : null}
       {safeState.start_pending ? <Alert tone="info">{t("panel.startPending")}</Alert> : null}
+      {!isWindows ? <Alert tone="info">{t("panel.unixNotice")}</Alert> : null}
 
       <Grid cols={4}>
         <StatCard
@@ -240,7 +247,7 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
         />
         <StatCard
           label={t("panel.stats.modules")}
-          value={<StatusBadge tone={native.module_ready ? "success" : "warning"} label={native.module_ready ? t("panel.common.ready") : t("panel.common.notReady")} />}
+          value={isWindows ? <StatusBadge tone={native.module_ready ? "success" : "warning"} label={native.module_ready ? t("panel.common.ready") : t("panel.common.notReady")} /> : <StatusBadge tone="neutral" label={t("panel.common.notApplicable")} />}
         />
         <StatCard label={t("panel.stats.nativePid")} value={native.native_process_id ?? "-"} />
       </Grid>
@@ -275,9 +282,11 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
             <Text>{t("panel.details.dataDirectory")}: {native.data_directory || "-"}</Text>
             <Text>{t("panel.details.protocol")}: {native.version ?? "-"}</Text>
             <Text>{t("panel.details.pipe")}: {native.pipe_name || "-"}</Text>
+            <Text>{t("panel.details.platform")}: {safeState.platform || "-"}</Text>
+            <Text>{t("panel.details.transport")}: {safeState.transport || "-"}</Text>
             <Text>{t("panel.details.probedAt")}: {native.probed_at || "-"}</Text>
             <Text>{t("panel.details.managedPid")}: {safeState.managed?.pid ?? "-"}</Text>
-            <Text>{t("panel.details.moduleErrors")}: {moduleErrorCount}</Text>
+            <Text>{t("panel.details.moduleErrors")}: {isWindows ? moduleErrorCount : t("panel.common.notApplicable")}</Text>
           </Stack>
         </Card>
 
@@ -286,6 +295,8 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
             <Text>{t("panel.capabilities.nativeState")}: {capabilities.native_state ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
             <Text>{t("panel.capabilities.moduleRefresh")}: {capabilities.module_refresh ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
             <Text>{t("panel.capabilities.checkUpdate")}: {capabilities.check_update ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
+            <Text>{t("panel.capabilities.windowsModules")}: {isWindows ? t("panel.common.supported") : t("panel.common.notApplicable")}</Text>
+            {!isWindows ? <Tip>{t("panel.capabilities.unixDegraded")}</Tip> : null}
             <Tip>{t("panel.capabilities.boundary")}</Tip>
           </Stack>
         </Card>
@@ -299,7 +310,7 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
           <Field label={t("panel.config.development")} help={t("panel.config.developmentHelp")}>
             <Input value={configForm.values.development_executable_path} disabled={!!busy} onChange={(value) => configForm.setField("development_executable_path", value)} />
           </Field>
-          <Field label={t("panel.config.pipe")} help={t("panel.config.pipeHelp")}>
+          <Field label={isWindows ? t("panel.config.pipe") : t("panel.config.socket")} help={isWindows ? t("panel.config.pipeHelp") : t("panel.config.socketHelp")}>
             <Input value={configForm.values.pipe_name} disabled={!!busy} onChange={(value) => configForm.setField("pipe_name", value)} />
           </Field>
           <Field label={t("panel.config.pipeTimeout")}>
