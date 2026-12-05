@@ -22,6 +22,7 @@ interface PressBody {
   angle: number;
   held: boolean;
   optical: OpticMotion;
+  lastMatrix: string;
   /** Removes this element's pointerdown listener on unregister. */
   listeners: AbortController;
 }
@@ -30,6 +31,7 @@ export class JellyPressController implements MotionSource {
   private renderer: GlassRenderer | null;
   private intensity: number;
   private bodies = new Map<HTMLElement, PressBody>();
+  private activeBodies = new Set<PressBody>();
   private frame = 0;
   private last = 0;
   private gesture: { body: PressBody; id: number; startX: number; startY: number } | null = null;
@@ -73,11 +75,12 @@ export class JellyPressController implements MotionSource {
       angle: 0,
       held: false,
       optical: { bend: [0, 0], pressure: 0, energy: 0 },
+      lastMatrix: 'matrix(1,0,0,1,0,0)',
       listeners: new AbortController(),
     };
     this.bodies.set(element, body);
     element.dataset.nekoJelly = 'press';
-    element.style.setProperty('--jelly-matrix', 'matrix(1,0,0,1,0,0)');
+    element.style.setProperty('--jelly-matrix', body.lastMatrix);
     element.addEventListener('pointerdown', e => this.grab(body, e), { signal: body.listeners.signal, passive: true });
     this.renderer?.invalidate();
   }
@@ -87,6 +90,7 @@ export class JellyPressController implements MotionSource {
     if (!body) return;
     body.listeners.abort();
     this.bodies.delete(element);
+    this.activeBodies.delete(body);
     delete element.dataset.nekoJelly;
     element.style.removeProperty('--jelly-matrix');
     delete element.dataset.held;
@@ -111,6 +115,7 @@ export class JellyPressController implements MotionSource {
     // engaged; the renderer mixes it into uAccent for a subtle state light.
     body.element.style.setProperty('--glass-selection', '0.6');
     body.press.target = 1;
+    this.activeBodies.add(body);
     this.wake();
   }
 
@@ -137,6 +142,7 @@ export class JellyPressController implements MotionSource {
     if (cancelled) b.x.snap(0), b.y.snap(0);
     b.x.target = 0;
     b.y.target = 0;
+    this.activeBodies.add(b);
     this.wake();
   }
 
@@ -146,7 +152,7 @@ export class JellyPressController implements MotionSource {
 
   cancel(snap = false): void {
     this.release(null, snap);
-    for (const b of this.bodies.values()) {
+    for (const b of [...this.activeBodies]) {
       // Lens' default cancel releases targets and lets the springs settle
       // naturally — snap only on hard cancel (window hidden).
       b.x.target = 0;
@@ -159,7 +165,18 @@ export class JellyPressController implements MotionSource {
         for (const key of ['x', 'y', 'press', 'stretch', 'bendX', 'bendY'] as const) {
           b[key].snap(0);
         }
+        const rest = jellyMatrix(0, 0, 1);
+        b.lastMatrix = `matrix(${rest.map(v => v.toFixed(5)).join(',')},0.000,0.000)`;
+        b.element.style.setProperty('--jelly-matrix', b.lastMatrix);
+        b.optical = { bend: [0, 0], pressure: 0, energy: 0 };
+        this.activeBodies.delete(b);
       }
+    }
+    if (snap) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      this.last = 0;
+      return;
     }
     this.wake();
   }
@@ -169,6 +186,7 @@ export class JellyPressController implements MotionSource {
     if (!b) return;
     b.press.velocity = clamp(b.press.velocity + amount * 8, -4, 4);
     b.stretch.velocity = clamp(b.stretch.velocity + amount * 1.2, -1.5, 1.5);
+    this.activeBodies.add(b);
     this.wake();
   }
 
@@ -182,22 +200,21 @@ export class JellyPressController implements MotionSource {
     this.last = now;
     const amount = this.intensity * (this.reduced ? 0.65 : 1);
     let moving = false;
-    for (const b of this.bodies.values()) {
+    for (const b of [...this.activeBodies]) {
       if (!b.element.getClientRects().length && !b.held) {
         // A lens hidden mid-release must not freeze in its dragged pose:
         // settle it to rest so it is clean whenever it reappears. A held
         // gesture keeps its state — the pointer is still down.
-        if (!b.held) {
-          for (const key of ['x', 'y', 'press', 'stretch', 'bendX', 'bendY'] as const) {
-            b[key].snap(0);
-          }
-          const rest = jellyMatrix(0, 0, 1);
-          b.element.style.setProperty(
-            '--jelly-matrix',
-            `matrix(${rest.map(v => v.toFixed(5)).join(',')},0.000,0.000)`,
-          );
-          b.optical = { bend: [0, 0], pressure: 0, energy: 0 };
+        for (const key of ['x', 'y', 'press', 'stretch', 'bendX', 'bendY'] as const) {
+          b[key].snap(0);
         }
+        const rest = jellyMatrix(0, 0, 1);
+        b.lastMatrix = `matrix(${rest.map(v => v.toFixed(5)).join(',')},0.000,0.000)`;
+        if (b.element.style.getPropertyValue('--jelly-matrix') !== b.lastMatrix) {
+          b.element.style.setProperty('--jelly-matrix', b.lastMatrix);
+        }
+        b.optical = { bend: [0, 0], pressure: 0, energy: 0 };
+        this.activeBodies.delete(b);
         continue;
       }
       const damping = this.reduced ? 34 : b.held ? 22 : 17;
@@ -217,10 +234,11 @@ export class JellyPressController implements MotionSource {
       const pressure = clamp(b.press.value, 0, 1.16);
       const lift = 1 + pressure * amount * 0.035;
       const m = jellyMatrix(b.stretch.value, b.angle, lift);
-      b.element.style.setProperty(
-        '--jelly-matrix',
-        `matrix(${m.map(v => v.toFixed(5)).join(',')},${b.x.value.toFixed(3)},${b.y.value.toFixed(3)})`,
-      );
+      const matrix = `matrix(${m.map(v => v.toFixed(5)).join(',')},${b.x.value.toFixed(3)},${b.y.value.toFixed(3)})`;
+      if (matrix !== b.lastMatrix) {
+        b.element.style.setProperty('--jelly-matrix', matrix);
+        b.lastMatrix = matrix;
+      }
       b.optical = {
         bend: [b.bendX.value, b.bendY.value],
         pressure,
@@ -228,6 +246,7 @@ export class JellyPressController implements MotionSource {
       };
       const active = (['x', 'y', 'press', 'stretch', 'bendX', 'bendY'] as const).some(key => b[key].moving);
       moving ||= active;
+      if (!active && !b.held) this.activeBodies.delete(b);
     }
     this.renderer?.invalidate(0, false);
     if (moving) this.wake();

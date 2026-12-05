@@ -50,6 +50,27 @@ export function tagGlassSurfaces(stage: Element, context: TagContext = {}): numb
   return tagged;
 }
 
+/** Tag one inserted subtree without sweeping the whole chat history. */
+export function tagGlassSubtree(root: Element, context: TagContext = {}): number {
+  let tagged = 0;
+  for (const rule of GLASS_SURFACE_RULES) {
+    if (root instanceof HTMLElement && root.matches(rule.selector) && !root.dataset.glass) {
+      root.dataset.glass = rule.kind;
+      root.setAttribute(TAG_ATTRIBUTE, rule.kind);
+      tagged++;
+      if (rule.jelly) context.registerJelly?.(root);
+    }
+    for (const element of root.querySelectorAll<HTMLElement>(rule.selector)) {
+      if (element.dataset.glass) continue;
+      element.dataset.glass = rule.kind;
+      element.setAttribute(TAG_ATTRIBUTE, rule.kind);
+      tagged++;
+      if (rule.jelly) context.registerJelly?.(element);
+    }
+  }
+  return tagged;
+}
+
 /** Remove only the attributes this module added (safe against React state). */
 export function untagGlassSurfaces(stage: Element): void {
   for (const element of stage.querySelectorAll<HTMLElement>(`[${TAG_ATTRIBUTE}]`)) {

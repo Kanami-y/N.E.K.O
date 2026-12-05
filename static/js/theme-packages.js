@@ -25,12 +25,27 @@
         const style = getComputedStyle(root);
         effectListeners = new AbortController();
         const { signal } = effectListeners;
+        // WebGL owns pointer lighting and glass compositing. The CSS fallback
+        // layers are content:none in this tier, so avoid invisible style writes
+        // that would otherwise wake the renderer's geometry observer. Keep the
+        // listeners installed so a later WebGL→CSS fallback works without a
+        // second stylesheet load.
         if (pointerMotion.matches && style.getPropertyValue('--chat-theme-pointer-light').trim() === '1') {
             document.addEventListener('pointermove', event => {
                 if (event.pointerType === 'touch') return;
+                if (event.target instanceof Element && event.target.closest('.chat-window')?.dataset.liquidGlass === 'webgl') {
+                    cancelAnimationFrame(pointerFrame);
+                    clearLight();
+                    return;
+                }
                 const surface = event.target.closest?.('.chat-body, .compact-chat-surface-frame');
                 cancelAnimationFrame(pointerFrame);
                 pointerFrame = requestAnimationFrame(() => {
+                    if (surface?.closest('.chat-window')?.dataset.liquidGlass === 'webgl') {
+                        cancelAnimationFrame(pointerFrame);
+                        clearLight();
+                        return;
+                    }
                     if (surface !== litSurface) clearLight();
                     if (!surface) return;
                     const { left, top, width, height } = surface.getBoundingClientRect();
@@ -47,6 +62,7 @@
             return filter && filter !== 'none';
         })) {
             document.addEventListener('scroll', event => {
+                if (event.target instanceof Element && event.target.closest('.chat-window')?.dataset.liquidGlass === 'webgl') return;
                 if (!event.target.matches?.('.message-list, .compact-export-history-scroll')) return;
                 root.setAttribute('data-neko-theme-scrolling', '');
                 clearTimeout(scrollTimer);

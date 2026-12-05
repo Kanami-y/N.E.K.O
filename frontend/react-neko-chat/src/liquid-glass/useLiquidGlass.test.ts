@@ -231,6 +231,19 @@ describe('useLiquidGlass mount gating', () => {
     expect(bubble.dataset.nekoJelly).toBeUndefined();
   });
 
+  it('refreshes geometry when a theme change can alter layout without resizing the stage', async () => {
+    setGlassTheme(true);
+    const { stage } = setup();
+    const invalidate = vi.spyOn(GlassRenderer.prototype, 'invalidate');
+    const { unmount } = renderHook(() => useLiquidGlass({ current: stage }, true));
+    await act(async () => {});
+    invalidate.mockClear();
+    document.documentElement.dataset.theme = 'dark';
+    await act(async () => {});
+    expect(invalidate).toHaveBeenCalledWith(0, true);
+    unmount();
+  });
+
   it('restores jelly registration when a tagged bubble leaves and returns', async () => {
     setGlassTheme(true);
     const { stage, bubble } = setup({ webgl: false });
