@@ -137,6 +137,7 @@ _YUI_GUIDE_ASSET_VERSION_PATHS = (
     _PROJECT_ROOT / "static/common_ui.js",
     _PROJECT_ROOT / "static/common-ui-hud.js",
     _PROJECT_ROOT / "static/jukebox/music_ui.js",
+    _PROJECT_ROOT / "static/jukebox/audio-visualizer.js",
     _PROJECT_ROOT / "static/css/music_ui.css",
     _PROJECT_ROOT / "static/assets/music/music-cover-placeholder.png",
     _PROJECT_ROOT / "static/game/games/soccer/soccer-demo.css",

@@ -16,6 +16,7 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { MotionConfig } from 'motion/react';
 import { useReplyTailPresentation } from './useReplyTailPresentation';
 import { CompactAskOrRecommendationPrompt, NekoPowerAskWaitingReport } from './CompactNekoPowerAskPrompt';
 import { useNekoPowerAskDrafts } from './NekoPowerAskBlock';
@@ -954,19 +955,21 @@ export default function ChatWindowRoot(props: ChatWindowProps) {
   // with the question, whichever of them draws it.
   useNekoPowerAskDrafts(props.messages || defaultMessages);
   return (
-    <PowerDetailContext.Provider value={props.onOpenPowerDetail}>
-      <ChatScreenVisibilityProvider messages={props.messages || defaultMessages}>
-        {props.chatSurfaceMode === 'full'
-          ? <FullChatSurface {...surfaceProps} />
-          : <CompactChatApp {...surfaceProps} />}
-        {/* Here too, whichever surface is drawn: the ball the chat folds into is the host's. */}
-        <NekoPowerAskWaitingReport messages={props.messages || defaultMessages}
-          onChange={props.onNekoPowerAskWaitingChange} />
-        <MinimizedChatMessageReport messages={props.messages || defaultMessages}
-          onChange={props.onMinimizedChatMessageChange} />
-        <NekoTooltipLayer />
-      </ChatScreenVisibilityProvider>
-    </PowerDetailContext.Provider>
+    <MotionConfig reducedMotion="user">
+      <PowerDetailContext.Provider value={props.onOpenPowerDetail}>
+        <ChatScreenVisibilityProvider messages={props.messages || defaultMessages}>
+          {props.chatSurfaceMode === 'full'
+            ? <FullChatSurface {...surfaceProps} />
+            : <CompactChatApp {...surfaceProps} />}
+          {/* Here too, whichever surface is drawn: the ball the chat folds into is the host's. */}
+          <NekoPowerAskWaitingReport messages={props.messages || defaultMessages}
+            onChange={props.onNekoPowerAskWaitingChange} />
+          <MinimizedChatMessageReport messages={props.messages || defaultMessages}
+            onChange={props.onMinimizedChatMessageChange} />
+          <NekoTooltipLayer />
+        </ChatScreenVisibilityProvider>
+      </PowerDetailContext.Provider>
+    </MotionConfig>
   );
 }
 

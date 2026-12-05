@@ -4,6 +4,7 @@ import { i18n } from './i18n';
 import MessageBlockView, { isGuideMessage } from './MessageBlockView';
 import MessageReactions from './MessageReactions';
 import TopicHintBubble, { isTopicHintMessage } from './TopicHintBubble';
+import { useMotionEntrance } from './ui-motion/MotionKit';
 import {
   type ChatMessage,
   type MessageAction,
@@ -15,6 +16,7 @@ type MessageBubbleProps = {
   failedStatusLabel?: string;
   onAction?: (message: ChatMessage, action: MessageAction) => void;
   exposure?: ReactNode;
+  animate?: boolean;
 };
 
 function getAvatarLabel(message: ChatMessage) {
@@ -53,7 +55,9 @@ export default function MessageBubble({
   failedStatusLabel = i18n('chat.messageFailed', 'Failed'),
   onAction,
   exposure,
+  animate = false,
 }: MessageBubbleProps) {
+  const { ref: entranceRef, active: entranceActive } = useMotionEntrance(animate);
   const bubbleClassName = getBubbleClassName(message);
   const rowClassName = getRowClassName(message);
   const showAvatar = message.role !== 'system' && !isGroupedWithPrevious;
@@ -61,15 +65,18 @@ export default function MessageBubble({
   const showFailed = message.role !== 'system' && message.status === 'failed';
 
   if (isTopicHintMessage(message)) {
-    return <TopicHintBubble message={message} />;
+    return <TopicHintBubble message={message} animate={animate} />;
   }
 
   if (message.role === 'system') {
     return (
       <article
+        ref={entranceRef}
         className={rowClassName}
         data-message-id={message.id}
         data-message-role={message.role}
+        data-motion-reveal={entranceActive ? 'active' : 'static'}
+        data-message-entrance={entranceActive ? 'active' : 'static'}
         data-guide-message={isGuideMessage(message) ? 'true' : undefined}
         data-message-sort-key={message.sortKey ?? ''}
       >
@@ -101,9 +108,12 @@ export default function MessageBubble({
 
   return (
     <article
+      ref={entranceRef}
       className={rowClassName}
       data-message-id={message.id}
       data-message-role={message.role}
+      data-motion-reveal={entranceActive ? 'active' : 'static'}
+      data-message-entrance={entranceActive ? 'active' : 'static'}
       data-message-status={message.status || ''}
       data-guide-message={isGuideMessage(message) ? 'true' : undefined}
       data-message-sort-key={message.sortKey ?? ''}
