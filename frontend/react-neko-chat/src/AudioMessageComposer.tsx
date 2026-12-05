@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import './styles/ui-kit.css';
+import { Button } from './components/ui/Button';
 import { i18n } from './i18n';
 import {
   AUDIO_MAX_SAMPLES, AUDIO_SAMPLE_RATE, recordAudio, recordingBase64, recordingWav,
@@ -197,11 +199,11 @@ export default function AudioMessageComposer({ composer }: { composer: ReturnTyp
     data-audio-message-active={active ? 'true' : undefined}
     data-compact-hit-region="true" data-compact-geometry-item="audio-message"
     onPointerDown={event => event.stopPropagation()}>
-    {phase === 'idle' ? <button type="button" className="composer-tool-btn audio-message-mic"
+    {phase === 'idle' ? <Button variant="ghost" size="icon" type="button" className="composer-tool-btn audio-message-mic"
       aria-label={recordLabel} title={recordLabel}
       disabled={disabled} onClick={() => { void start(); }}>
       <span className="audio-message-mic-glyph" aria-hidden="true" />
-    </button> : <div className="audio-message-strip" data-recording={phase === 'recording' || undefined}>
+    </Button> : <div className="audio-message-strip" data-recording={phase === 'recording' || undefined}>
       {phase === 'recording' ? (
         <>
           <span className="audio-message-clock">
@@ -218,24 +220,24 @@ export default function AudioMessageComposer({ composer }: { composer: ReturnTyp
         <audio ref={audio} src={preview} preload="metadata" hidden
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
           onEnded={() => setPlaying(false)} onError={() => setPlaying(false)} />
-        <button type="button" className="audio-message-play" aria-label={playbackLabel}
+        <Button variant="ghost" size="icon" type="button" className="audio-message-play" aria-label={playbackLabel}
           data-playing={playing} disabled={phase === 'sending'} onClick={togglePlayback}>
           <span className="audio-message-play-icon" aria-hidden="true" />
           {duration}
-        </button>
+        </Button>
       </> : null}
       {phase === 'sending' ? <span className="audio-message-state" role="status">{i18n('chat.audioMessageSending', 'Sending…')}</span> : null}
-      {phase !== 'sending' ? <button type="button" className="audio-message-cancel" onClick={cancel}
+      {phase !== 'sending' ? <Button variant="ghost" size="icon" type="button" className="audio-message-cancel" onClick={cancel}
         aria-label={cancelLabel} title={cancelLabel} /> : null}
-      {phase === 'recording' ? <button type="button" className="audio-message-stop"
+      {phase === 'recording' ? <Button variant="primary" size="icon" type="button" className="audio-message-stop"
         aria-label={stopLabel} title={stopLabel} onClick={() => { void stop(true); }}>
         <span className="audio-message-stop-icon" aria-hidden="true" />
         <span className="audio-message-stop-label">{stopLabel}</span>
-      </button> : null}
-      {phase === 'preview' ? <button type="button" className="audio-message-send" disabled={disabled}
+      </Button> : null}
+      {phase === 'preview' ? <Button variant="primary" size="icon" type="button" className="audio-message-send" disabled={disabled}
         aria-label={sendLabel} title={sendLabel} onClick={() => { void submit(); }}>
         <span className="audio-message-send-label">{i18n('chat.send', 'Send')}</span>
-      </button> : null}
+      </Button> : null}
     </div>}
     {showFallback ? createPortal(announcement, document.body) : announcement}
   </div>;

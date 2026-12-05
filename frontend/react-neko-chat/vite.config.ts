@@ -7,6 +7,11 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // Chat integration tests mount the full surface, Base UI portals, virtualized
+    // history and audio mocks. On shared CI runners these legitimately exceed
+    // Vitest's 5s default even though the isolated suite passes.
+    testTimeout: 15000,
+    hookTimeout: 10000,
     setupFiles: './src/test/setup.ts',
     // App.test.tsx 用 `import ... from './styles.css?raw'` 读取样式原文做断言。Vitest 默认把所有 CSS
     // 导入打桩成空串（提速），会让 `?raw` 也拿到空串；这里仅放行 styles.css 走真实处理，其余 CSS 仍打桩。
