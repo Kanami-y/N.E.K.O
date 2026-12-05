@@ -34,6 +34,12 @@ _EXPECTED = {
     "lifekit": {_NET: ("require", False), _ENV: ("require", False), _FS_READ: ("require", False), _PUSH: ("ask", False)},
     "mcp_adapter": {_NET: ("require", False), _SPAWN: ("require", False), _ENV: ("require", False)},
     "memo_reminder": {_PUSH: ("require", False)},
+    "neko_control_center": {
+        _SPAWN: ("require", False),
+        _ENV: ("require", False),
+        _FS_READ: ("require", False),
+        "system.fs:write": ("require", False),
+    },
     "web_search": {_NET: ("require", False)},
 }
 

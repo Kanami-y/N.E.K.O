@@ -42,13 +42,13 @@ probe_timeout_seconds = 4.0
 pipe_retry_delay_ms = 120
 
 [permissions.require."system.process:spawn"]
-reason = { zh-CN = "启动用户已安装的 N.E.K.O 控制中心，并打开其安装目录。", en = "Launch the user-installed N.E.K.O control center and open its install folder." }
+reason = { zh-CN = "启动用户已安装的 N.E.K.O 控制中心，并打开其安装目录。", zh-TW = "啟動使用者已安裝的 N.E.K.O 控制中心，並開啟其安裝目錄。", en = "Launch the user-installed N.E.K.O control center and open its install folder.", ja = "ユーザーがインストールした N.E.K.O コントロールセンターを起動し、インストール先を開きます。", ko = "사용자가 설치한 N.E.K.O 제어 센터를 시작하고 설치 폴더를 엽니다.", ru = "Запускает установленный пользователем центр управления N.E.K.O и открывает его папку установки.", es = "Inicia el centro de control N.E.K.O instalado por el usuario y abre su carpeta de instalación.", pt = "Inicia o centro de controle N.E.K.O instalado pelo usuário e abre sua pasta de instalação." }
 
 [permissions.require."system.fs:read"]
-reason = { zh-CN = "检查控制中心可执行文件是否存在，并读取只读原生状态管道。", en = "Check whether the control-center executable exists and read the read-only native status pipe." }
+reason = { zh-CN = "检查控制中心可执行文件是否存在，并读取只读原生状态管道。", zh-TW = "檢查控制中心可執行檔是否存在，並讀取唯讀原生狀態管道。", en = "Check whether the control-center executable exists and read the read-only native status pipe.", ja = "コントロールセンターの実行ファイルの有無を確認し、読み取り専用のネイティブ状態パイプを読み取ります。", ko = "제어 센터 실행 파일이 있는지 확인하고 읽기 전용 네이티브 상태 파이프를 읽습니다.", ru = "Проверяет наличие исполняемого файла центра управления и читает канал только для чтения с нативным состоянием.", es = "Comprueba si existe el ejecutable del centro de control y lee el canal de estado nativo de solo lectura.", pt = "Verifica se o executável do centro de controle existe e lê o pipe de estado nativo somente leitura." }
 
 [permissions.require."system.env:read"]
-reason = { zh-CN = "读取 LOCALAPPDATA 以定位当前用户已安装的控制中心。", en = "Read LOCALAPPDATA to locate the current user's installed control center." }
+reason = { zh-CN = "读取 LOCALAPPDATA 以定位当前用户已安装的控制中心。", zh-TW = "讀取 LOCALAPPDATA 以定位目前使用者已安裝的控制中心。", en = "Read LOCALAPPDATA to locate the current user's installed control center.", ja = "LOCALAPPDATA を読み取り、現在のユーザーがインストールしたコントロールセンターを探します。", ko = "LOCALAPPDATA를 읽어 현재 사용자가 설치한 제어 센터를 찾습니다.", ru = "Читает LOCALAPPDATA, чтобы найти центр управления, установленный текущим пользователем.", es = "Lee LOCALAPPDATA para localizar el centro de control instalado por el usuario actual.", pt = "Lê LOCALAPPDATA para localizar o centro de controle instalado pelo usuário atual." }
 
 [permissions.require."system.fs:write"]
-reason = { zh-CN = "向现有命名管道写入协议请求，并保存插件配置。", en = "Write protocol requests to the existing named pipe and save plugin configuration." }
+reason = { zh-CN = "向现有命名管道写入协议请求，并保存插件配置。", zh-TW = "向現有命名管道寫入協定請求，並儲存外掛程式設定。", en = "Write protocol requests to the existing named pipe and save plugin configuration.", ja = "既存の名前付きパイプにプロトコル要求を書き込み、プラグイン設定を保存します。", ko = "기존 명명된 파이프에 프로토콜 요청을 쓰고 플러그인 설정을 저장합니다.", ru = "Записывает протокольные запросы в существующий именованный канал и сохраняет настройки плагина.", es = "Escribe solicitudes de protocolo en el canal con nombre existente y guarda la configuración del complemento.", pt = "Grava solicitações de protocolo no pipe nomeado existente e salva a configuração do plugin." }
