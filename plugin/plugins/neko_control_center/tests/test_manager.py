@@ -9,6 +9,8 @@ from plugin.plugins.neko_control_center.manager import (
     ControlCenterConfig,
     ControlCenterManager,
     ExecutableNotFoundError,
+    default_candidates,
+    default_executable,
     resolve_executable,
 )
 
@@ -138,3 +140,85 @@ def test_development_path_is_used_when_primary_is_empty(tmp_path: Path) -> None:
 def test_development_path_rejects_current_directory() -> None:
     with pytest.raises(ExecutableNotFoundError):
         resolve_executable(ControlCenterConfig(development_executable_path="."), windows=False)
+
+
+@pytest.mark.parametrize("empty", ["", "   ", ".", "bad\x00path"])
+def test_empty_or_unsafe_configured_paths_are_rejected(tmp_path: Path, monkeypatch, empty: str) -> None:
+    monkeypatch.chdir(tmp_path)
+    for field in ("executable_path", "development_executable_path"):
+        with pytest.raises(ExecutableNotFoundError):
+            resolve_executable(
+                ControlCenterConfig(**{field: empty}), env={"HOME": str(tmp_path)}, platform_name="linux"
+            )
+
+
+def test_linux_discovers_appimage_and_portable_extracted_executable(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    appimage = tmp_path / "NekoControlCenter.AppImage"
+    appimage.write_bytes(b"fake")
+    env = {"HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(tmp_path / "run")}
+    assert default_executable(env=env, platform_name="linux") == appimage
+    extracted = tmp_path / "portable" / "neko-control-center"
+    extracted.parent.mkdir()
+    extracted.write_bytes(b"fake")
+    appimage.unlink()
+    resolved = resolve_executable(
+        ControlCenterConfig(development_executable_path=str(extracted)), env=env, platform_name="linux"
+    )
+    assert resolved.path == extracted
+
+
+def test_linux_discovers_user_local_appimage(tmp_path: Path) -> None:
+    appimage = tmp_path / ".local" / "share" / "NekoControlCenter" / "NekoControlCenter.AppImage"
+    appimage.parent.mkdir(parents=True)
+    appimage.write_bytes(b"fake")
+    assert default_executable(env={"HOME": str(tmp_path)}, platform_name="linux") == appimage
+
+
+def test_macos_discovers_user_applications_bundle(tmp_path: Path) -> None:
+    executable = tmp_path / "Applications" / "NekoControlCenter.app" / "Contents" / "MacOS" / "NekoControlCenter"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"fake")
+    resolved = resolve_executable(ControlCenterConfig(), env={"HOME": str(tmp_path)}, platform_name="macos")
+    assert resolved.path == executable
+    assert resolved.source == "installed"
+
+
+def test_macos_accepts_explicit_portable_app_binary(tmp_path: Path) -> None:
+    executable = tmp_path / "portable.app" / "Contents" / "MacOS" / "NekoControlCenter"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"fake")
+    assert (
+        resolve_executable(
+            ControlCenterConfig(executable_path=str(executable)), env={"HOME": str(tmp_path)}, platform_name="macos"
+        ).path
+        == executable
+    )
+
+
+def test_macos_accepts_portable_app_bundle_path(tmp_path: Path) -> None:
+    executable = tmp_path / "portable.app" / "Contents" / "MacOS" / "NekoControlCenter"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"fake")
+    assert (
+        resolve_executable(
+            ControlCenterConfig(executable_path=str(tmp_path / "portable.app")),
+            env={"HOME": str(tmp_path)},
+            platform_name="macos",
+        ).path
+        == executable
+    )
+
+
+def test_default_discovery_ignores_directories_and_missing_paths(tmp_path: Path) -> None:
+    (tmp_path / "NekoControlCenter.AppImage").mkdir()
+    assert default_executable(env={"HOME": str(tmp_path)}, platform_name="linux") is None
+    with pytest.raises(ExecutableNotFoundError):
+        resolve_executable(ControlCenterConfig(executable_path=str(tmp_path)), platform_name="linux")
+
+
+def test_windows_discovery_does_not_require_unix_environment() -> None:
+    candidates = default_candidates(env={"LOCALAPPDATA": "C:/Users/test/AppData/Local"}, platform_name="windows")
+    assert len(candidates) == 1
+    assert str(candidates[0]).endswith("NekoControlCenter.exe")
+    assert default_executable(env={"HOME": "/home/test"}, platform_name="windows") is None

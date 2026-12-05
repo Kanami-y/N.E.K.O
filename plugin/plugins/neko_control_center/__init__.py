@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+import sys
 from typing import Any
 
 from plugin.sdk.plugin import (
@@ -22,8 +23,14 @@ from plugin.sdk.plugin import (
 )
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .manager import ControlCenterConfig, ControlCenterManager, ExecutableNotFoundError, resolve_executable
-from .pipe import DEFAULT_PIPE_NAMES, NamedPipeClient, NativeState, PipeConfig
+from .manager import (
+    ControlCenterConfig,
+    ControlCenterManager,
+    ExecutableNotFoundError,
+    current_platform,
+    resolve_executable,
+)
+from .pipe import NamedPipeClient, NativeState, PipeConfig
 
 
 class ConfigUpdate(BaseModel):
@@ -45,12 +52,16 @@ class NekoControlCenterPlugin(NekoPluginBase):
     class Settings(PluginSettings):
         model_config = {"toml_section": "neko_control_center"}
 
-        executable_path: str = SettingsField("", hot=True, max_length=1024, description="Installed or portable exe")
+        executable_path: str = SettingsField(
+            "", hot=True, max_length=1024, description="Installed or portable executable / .app path"
+        )
         development_executable_path: str = SettingsField(
             "", hot=True, max_length=1024, description="Development executable path"
         )
         auto_start: bool = SettingsField(False, description="Launch the center when this plugin starts")
-        pipe_name: str = SettingsField("", hot=True, max_length=256, description="Optional named-pipe override")
+        pipe_name: str = SettingsField(
+            "", hot=True, max_length=256, description="Optional named-pipe or Unix-socket override"
+        )
         pipe_timeout_seconds: float = SettingsField(
             1.0, hot=True, ge=0.1, le=4.0, description="Per-attempt pipe timeout"
         )
@@ -144,7 +155,9 @@ class NekoControlCenterPlugin(NekoPluginBase):
             native = await self._safe_native_state()
         managed = self._manager.status()
         executable, executable_exists = self._executable_for_display()
-        mutation_supported = native.available and native.pipe_name == DEFAULT_PIPE_NAMES[0]
+        candidates = self._pipe_config().candidates
+        mutation_supported = native.available and bool(candidates) and native.pipe_name == candidates[0]
+        is_windows = current_platform() == "windows"
         if managed.managed:
             mode = "managed"
         elif native.available:
@@ -153,6 +166,8 @@ class NekoControlCenterPlugin(NekoPluginBase):
             mode = "detached"
         return {
             "mode": mode,
+            "platform": current_platform(),
+            "transport": "named_pipe" if is_windows else "unix_socket",
             "running": native.available,
             "managed": managed.as_dict(),
             "native": native.as_dict(),
@@ -166,6 +181,8 @@ class NekoControlCenterPlugin(NekoPluginBase):
                 "check_update": mutation_supported,
                 "open_center": executable_exists,
                 "open_install_directory": executable_exists,
+                "windows_modules": is_windows,
+                "windows_software_update": is_windows and mutation_supported,
             },
             "supported_pipe_commands": ["state", "moduleRefresh", "checkUpdate"],
             "logs": self._manager.events(),
@@ -272,7 +289,7 @@ class NekoControlCenterPlugin(NekoPluginBase):
             if os.name == "nt":
                 await asyncio.to_thread(os.startfile, str(directory))
             else:
-                opener = shutil.which("xdg-open")
+                opener = shutil.which("open") if sys.platform == "darwin" else shutil.which("xdg-open")
                 if opener is None:
                     return Err(SdkError("opener_unavailable"))
                 await asyncio.create_subprocess_exec(
