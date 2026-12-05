@@ -1,4 +1,5 @@
 import { i18n } from './i18n';
+import { useMotionEntrance } from './ui-motion/MotionKit';
 import { type ChatMessage, type TopicHintBlock } from './message-schema';
 
 /**
@@ -18,9 +19,11 @@ export function isTopicHintMessage(message: ChatMessage): boolean {
 
 type TopicHintBubbleProps = {
   message: ChatMessage;
+  animate?: boolean;
 };
 
-export default function TopicHintBubble({ message }: TopicHintBubbleProps) {
+export default function TopicHintBubble({ message, animate = false }: TopicHintBubbleProps) {
+  const { ref: entranceRef, active: entranceActive } = useMotionEntrance(animate);
   const block = message.blocks.find(
     (b): b is TopicHintBlock => b.type === 'topic-hint',
   );
@@ -32,9 +35,12 @@ export default function TopicHintBubble({ message }: TopicHintBubbleProps) {
 
   return (
     <article
+      ref={entranceRef}
       className="message-row message-row-system"
       data-message-id={message.id}
       data-message-role="system"
+      data-motion-reveal={entranceActive ? 'active' : 'static'}
+      data-message-entrance={entranceActive ? 'active' : 'static'}
       data-topic-hint="true"
       data-message-sort-key={message.sortKey ?? ''}
     >

@@ -1,4 +1,5 @@
 import { fireEvent, render } from '@testing-library/react';
+import { MotionConfig } from 'motion/react';
 import MessageList from './MessageList';
 import { MEME_IMAGE_LOAD_FAILED_STICKER_URL } from './memeImageFallback';
 import { parseChatMessage } from './message-schema';
@@ -11,6 +12,48 @@ const message = parseChatMessage({
   createdAt: 1,
   blocks: [{ type: 'text', text: 'hi' }],
   status: 'sent',
+});
+
+const makeMessage = (index: number) => parseChatMessage({
+  id: `motion-${index}`,
+  role: 'assistant',
+  author: 'Neko',
+  time: '10:00',
+  createdAt: index,
+  blocks: [{ type: 'text', text: `Message ${index}` }],
+  status: 'sent',
+});
+
+describe('MessageList motion entrance window', () => {
+  const messages = Array.from({ length: 5 }, (_, index) => makeMessage(index + 1));
+
+  it('marks only the latest three visible messages as active without remounting older nodes', () => {
+    const { container, rerender } = render(<MessageList messages={messages} />);
+    const activeIds = () => Array.from(container.querySelectorAll('[data-message-entrance="active"]'))
+      .map(node => node.getAttribute('data-message-id'));
+
+    expect(activeIds()).toEqual(['motion-3', 'motion-4', 'motion-5']);
+    const first = container.querySelector('[data-message-id="motion-1"]');
+    const third = container.querySelector('[data-message-id="motion-3"]');
+    expect(first).toHaveAttribute('data-message-entrance', 'static');
+
+    rerender(<MessageList messages={[...messages, makeMessage(6)]} />);
+    expect(activeIds()).toEqual(['motion-4', 'motion-5', 'motion-6']);
+    expect(container.querySelector('[data-message-id="motion-1"]')).toBe(first);
+    expect(first).toHaveAttribute('data-message-entrance', 'static');
+    expect(container.querySelector('[data-message-id="motion-3"]')).toBe(third);
+    expect(third).toHaveAttribute('data-message-entrance', 'static');
+  });
+
+  it('honors app-level reduced motion for every message entrance', () => {
+    const { container } = render(
+      <MotionConfig reducedMotion="always">
+        <MessageList messages={messages} />
+      </MotionConfig>,
+    );
+    expect(container.querySelectorAll('[data-motion-reveal="active"]')).toHaveLength(0);
+    expect(container.querySelectorAll('[data-motion-reveal="static"]')).toHaveLength(5);
+  });
 });
 
 describe('MessageList 凝神 thinking-dots', () => {

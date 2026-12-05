@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { i18n } from './i18n';
 import RecommendationIcon from './RecommendationIcon';
 import type { ChatMessage, MessageAction, MessageBlock } from './message-schema';
+import { AnimatedCounter, GlowCard, ShimmerText } from './ui-motion/MotionKit';
 
 type MusicBlock = Extract<MessageBlock, { type: 'music_recommendation' }>;
 const fallbackCover = '/static/assets/music/music-cover-placeholder.png';
@@ -30,6 +31,15 @@ export default function MusicRecommendationBlock({ block, message, interactive, 
   }, [deadline]);
   const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
   const countdownDelay = useMemo(() => `${Math.min(0, (deadline - Date.now() - 10000) / 1000)}s`, [deadline]);
+  const countdownParts = (() => {
+    const marker = '__NEKO_COUNTDOWN_SECONDS__';
+    const text = i18n('music.recommendation.autoPlayCountdown', 'Plays automatically in {{seconds}} s', { seconds: marker });
+    const markerIndex = text.indexOf(marker);
+    return markerIndex < 0 ? null : {
+      prefix: text.slice(0, markerIndex),
+      suffix: text.slice(markerIndex + marker.length),
+    };
+  })();
 
   const choose = (kind: 'accepted' | 'skipped') => onAction?.(message, {
     id: kind, action: 'music_recommendation_decision', label: kind,
@@ -47,7 +57,7 @@ export default function MusicRecommendationBlock({ block, message, interactive, 
     failed: i18n('music.recommendation.failed', 'Playback failed'),
     unavailable: i18n('music.recommendation.unavailable', 'This recommendation is no longer available'),
   }[block.state];
-  return <div ref={root} className={`message-block music-recommendation music-recommendation-${presentation}`} data-recommendation-id={block.recommendationId}>
+  return <GlowCard ref={root} className={`message-block music-recommendation music-recommendation-${presentation}`} data-recommendation-id={block.recommendationId}>
     <div className="music-recommendation-track">
       {presentation === 'card' ? <img src={block.track.cover || fallbackCover} alt="" loading="lazy" referrerPolicy="no-referrer"
         onError={event => { if (!event.currentTarget.src.endsWith(fallbackCover)) event.currentTarget.src = fallbackCover; }} /> : ['pending', 'saving'].includes(block.state) ? (
@@ -59,7 +69,7 @@ export default function MusicRecommendationBlock({ block, message, interactive, 
         <strong>{block.track.name || i18n('music.unknownTrack', 'Unknown Track')}</strong>
         <div>{block.track.artist || i18n('music.unknownArtist', 'Unknown Artist')}</div></div>
     </div>
-    <div role="status">{block.error ? i18n('music.recommendation.saveFailed', 'Could not save your choice. Please try again.') : status}</div>
+    <div role="status">{block.error ? i18n('music.recommendation.saveFailed', 'Could not save your choice. Please try again.') : block.state === 'pending' ? <ShimmerText>{status}</ShimmerText> : status}</div>
     {interactive && block.state === 'pending' ? <div className="message-block-buttons">
       <button type="button" className="message-action-button variant-primary" onClick={() => choose('accepted')}>
         √ {i18n('music.recommendation.accept', 'Listen')}
@@ -69,7 +79,7 @@ export default function MusicRecommendationBlock({ block, message, interactive, 
       </button>
     </div> : null}
     {deadline > 0 && seconds > 0 ? <div className="music-recommendation-countdown">
-      <span>{i18n('music.recommendation.autoPlayCountdown', 'Plays automatically in {{seconds}} s', { seconds: String(seconds) })}</span>
+      <span>{countdownParts ? <AnimatedCounter value={seconds} prefix={countdownParts.prefix} suffix={countdownParts.suffix} /> : i18n('music.recommendation.autoPlayCountdown', 'Plays automatically in {{seconds}} s', { seconds: String(seconds) })}</span>
       <div className="music-recommendation-countdown-track" role="progressbar"
         aria-label={i18n('music.recommendation.autoPlayProgress', 'Time until automatic playback')}
         aria-valuemin={0} aria-valuemax={10} aria-valuenow={seconds}>
@@ -78,5 +88,5 @@ export default function MusicRecommendationBlock({ block, message, interactive, 
         } as CSSProperties} />
       </div>
     </div> : null}
-  </div>;
+  </GlowCard>;
 }

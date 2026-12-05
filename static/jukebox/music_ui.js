@@ -1551,6 +1551,7 @@
 
             musicBar.innerHTML = `
                 <div class="music-bar-cover" aria-hidden="true">
+                    <canvas class="music-bar-visualizer" aria-hidden="true"></canvas>
                     <span class="music-bar-equalizer">
                         <span class="music-bar-equalizer-bar"></span>
                         <span class="music-bar-equalizer-bar"></span>
@@ -2536,8 +2537,14 @@
             currentVolumeDragHandlers = null;
         }
         if (!fullTeardown) clearManagedListeners();
+        const disposedPlayer = localPlayer;
         releaseMusicPlayerInstance(localPlayer);
         localPlayer = null;
+        if (disposedPlayer) {
+            window.dispatchEvent(new CustomEvent('neko:music-player-disposed', {
+                detail: { player: disposedPlayer, audio: disposedPlayer.audio }
+            }));
+        }
 
         if (removeDOM) {
             disconnectTitleMarqueeObserver();
@@ -2688,6 +2695,7 @@
 
             musicBar.innerHTML = `
                 <div class="music-bar-cover" aria-hidden="true">
+                    <canvas class="music-bar-visualizer" aria-hidden="true"></canvas>
                     <span class="music-bar-equalizer">
                         <span class="music-bar-equalizer-bar"></span>
                         <span class="music-bar-equalizer-bar"></span>
@@ -2909,6 +2917,9 @@
                 window.aplayer = localPlayer;
                 if (!window.aplayerInjected) window.aplayerInjected = {};
                 window.aplayerInjected.aplayer = localPlayer;
+                window.dispatchEvent(new CustomEvent('neko:music-player-ready', {
+                    detail: { player: localPlayer, audio: localPlayer.audio }
+                }));
 
                 // --- 绑定核心事件 (仅在初始化时绑定一次) ---
                 // 【核心修复】使用闭包固定当前的播放器实例
@@ -3784,6 +3795,9 @@
     // --- 暴露接口 ---
     window.destroyMusicPlayer = destroyMusicPlayer;
     window.getMusicPlayerInstance = getMusicPlayerInstance;
+    window.music_ui = window.music_ui || {};
+    window.music_ui.getMusicPlayerInstance = getMusicPlayerInstance;
+    window.music_ui.destroyMusicPlayer = destroyMusicPlayer;
     window.isMusicPlaying = isMusicPlaying;
     window.isMusicOccupied = isMusicOccupied;
     window.isMusicCooldown = isInMusicCooldown;

@@ -525,6 +525,7 @@ def test_missing_music_cover_stays_out_of_data_and_uses_frontend_placeholder():
     assert "thumbnailUrl: displayCoverUrl" in player_source
     assert "applyMusicCover" not in player_source
     assert player_source.count('class="music-bar-equalizer"') == 2
+    assert player_source.count('class="music-bar-visualizer"') == 2
     assert player_source.count('class="music-bar-equalizer-bar"') == 6
     assert ".music-player-bar.is-playing .music-bar-equalizer-bar" in player_style
     assert "@keyframes musicBarEqualizer" in player_style
@@ -537,12 +538,14 @@ def test_music_player_assets_are_versioned_with_the_page():
     pages_source = PAGES_ROUTER_PATH.read_text(encoding="utf-8")
 
     assert '_PROJECT_ROOT / "static/jukebox/music_ui.js"' in pages_source
+    assert '_PROJECT_ROOT / "static/jukebox/audio-visualizer.js"' in pages_source
     assert '_PROJECT_ROOT / "static/css/music_ui.css"' in pages_source
     assert '_PROJECT_ROOT / "static/assets/music/music-cover-placeholder.png"' in pages_source
     for template_path in MUSIC_PLAYER_TEMPLATES:
         template_source = template_path.read_text(encoding="utf-8")
         assert '/static/css/music_ui.css?v={{ static_asset_version }}' in template_source
         assert '/static/jukebox/music_ui.js?v={{ static_asset_version }}' in template_source
+        assert '/static/jukebox/audio-visualizer.js?v={{ static_asset_version }}' in template_source
 
 
 def test_all_locales_define_music_player_labels_and_failures():

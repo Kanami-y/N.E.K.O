@@ -209,6 +209,7 @@ export default function MessageList({
               isGroupedWithPrevious={shouldGroupWithPrevious(message, displayMessages[index - 1])}
               failedStatusLabel={failedStatusLabel}
               onAction={onAction}
+              animate={index >= displayMessages.length - 3}
               exposure={exposureAnchorIds.has(message.id)
                 ? <ScreenObservationExposure messages={messages} turnId={message.turnId} onAction={onAction} />
                 : undefined}

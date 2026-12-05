@@ -3,6 +3,7 @@ import { i18n } from './i18n';
 import RecommendationIcon from './RecommendationIcon';
 import type { ChoiceOption, ChoicePrompt } from './message-schema';
 import { settleMiniGameInviteResolution, type MiniGameInviteResolution } from './miniGameInviteResolutions';
+import { MagneticButton, MotionReveal } from './ui-motion/MotionKit';
 
 // Display order is fixed regardless of the order the backend sends:
 // accept first, then "later", then decline.
@@ -84,7 +85,7 @@ export default function MiniGameInvitePrompt({ prompt, presentation, disabled = 
       ? i18n('chat.theaterInviteHint', 'Accepting opens the theater; you can leave any time.')
       : i18n('chat.miniGameInviteHint', 'Shall we play together?');
   return (
-    <section className={`mini-game-invite mini-game-invite-${presentation}`}
+    <MotionReveal as="section" className={`mini-game-invite mini-game-invite-${presentation}`}
       data-invite-session-id={prompt.sessionId} data-compact-no-drag="true"
       data-invite-selected={selectedChoice || undefined}
       data-compact-hit-region={presentation === 'bubble' ? 'true' : undefined}
@@ -104,18 +105,18 @@ export default function MiniGameInvitePrompt({ prompt, presentation, disabled = 
           const label = resolveMiniGameInviteOptionLabel(prompt.gameType, option.choice, option.label);
           const selected = !!selectedChoice && option.choice === selectedChoice;
           return (
-            <button key={option.choice} type="button"
+            <MagneticButton key={option.choice} type="button"
               className={`mini-game-invite-action${selected ? ' is-selected' : ''}`}
               data-invite-choice={option.choice} aria-label={label}
               disabled={disabled || !!selectedChoice}
               onClick={() => onSelect(option)}>
               <ChoiceIcon choice={option.choice} />
               <span className="mini-game-invite-action-label">{label}</span>
-            </button>
+            </MagneticButton>
           );
         })}
       </div>
-    </section>
+    </MotionReveal>
   );
 }
 
