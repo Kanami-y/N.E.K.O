@@ -1,0 +1,300 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "plugin_runtime": {
+      "type": "object",
+      "title": "Runtime settings",
+      "description": "Plugin availability and automatic startup settings.",
+      "x-title-i18n": {
+        "en": "Runtime settings",
+        "zh-CN": "运行设置",
+        "zh-TW": "執行設定",
+        "ja": "実行設定",
+        "ko": "실행 설정",
+        "ru": "Настройки запуска",
+        "es": "Ajustes de ejecución",
+        "pt": "Configurações de execução"
+      },
+      "x-description-i18n": {
+        "en": "Plugin availability and automatic startup settings.",
+        "zh-CN": "插件的启用与自动启动设置。",
+        "zh-TW": "外掛程式的啟用與自動啟動設定。",
+        "ja": "プラグインの有効化と自動起動の設定。",
+        "ko": "플러그인 활성화 및 자동 시작 설정입니다.",
+        "ru": "Доступность плагина и его автоматический запуск.",
+        "es": "Disponibilidad del complemento e inicio automático.",
+        "pt": "Disponibilidade do plugin e inicialização automática."
+      },
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enable plugin",
+          "description": "Allow this plugin to be loaded.",
+          "x-title-i18n": {
+            "en": "Enable plugin",
+            "zh-CN": "启用插件",
+            "zh-TW": "啟用外掛程式",
+            "ja": "プラグインを有効化",
+            "ko": "플러그인 활성화",
+            "ru": "Включить плагин",
+            "es": "Activar complemento",
+            "pt": "Ativar plugin"
+          },
+          "x-description-i18n": {
+            "en": "Allow this plugin to be loaded.",
+            "zh-CN": "是否允许加载此插件。",
+            "zh-TW": "是否允許載入此外掛程式。",
+            "ja": "このプラグインの読み込みを許可します。",
+            "ko": "이 플러그인을 로드할 수 있도록 합니다.",
+            "ru": "Разрешить загрузку этого плагина.",
+            "es": "Permitir que se cargue este complemento.",
+            "pt": "Permitir que este plugin seja carregado."
+          },
+          "default": true
+        },
+        "auto_start": {
+          "type": "boolean",
+          "title": "Start automatically",
+          "description": "Start this plugin when the plugin system starts.",
+          "x-title-i18n": {
+            "en": "Start automatically",
+            "zh-CN": "自动启动",
+            "zh-TW": "自動啟動",
+            "ja": "自動起動",
+            "ko": "자동 시작",
+            "ru": "Автоматический запуск",
+            "es": "Iniciar automáticamente",
+            "pt": "Iniciar automaticamente"
+          },
+          "x-description-i18n": {
+            "en": "Start this plugin when the plugin system starts.",
+            "zh-CN": "插件系统启动时自动启动此插件。",
+            "zh-TW": "外掛程式系統啟動時自動啟動此外掛程式。",
+            "ja": "プラグインシステムの起動時に自動起動します。",
+            "ko": "플러그인 시스템이 시작될 때 자동으로 시작합니다.",
+            "ru": "Запускать плагин при запуске системы плагинов.",
+            "es": "Iniciar este complemento al arrancar el sistema de complementos.",
+            "pt": "Iniciar este plugin quando o sistema de plugins iniciar."
+          },
+          "default": false
+        }
+      }
+    },
+    "neko_control_center": {
+      "type": "object",
+      "title": "Control center settings",
+      "description": "Executable discovery, named-pipe probing, and automatic launch behavior.",
+      "x-title-i18n": {
+        "en": "Control center settings",
+        "zh-CN": "控制中心设置",
+        "zh-TW": "控制中心設定",
+        "ja": "コントロールセンター設定",
+        "ko": "제어 센터 설정",
+        "ru": "Настройки центра управления",
+        "es": "Ajustes del centro de control",
+        "pt": "Configurações do centro de controle"
+      },
+      "x-description-i18n": {
+        "en": "Executable discovery, named-pipe probing, and automatic launch behavior.",
+        "zh-CN": "可执行文件定位、命名管道探测与自动启动行为。",
+        "zh-TW": "可執行檔定位、命名管道探測與自動啟動行為。",
+        "ja": "実行ファイルの検出、名前付きパイプの probing、自動起動動作。",
+        "ko": "실행 파일 찾기, 명명된 파이프 검사 및 자동 시작 동작.",
+        "ru": "Поиск исполняемого файла, проверка именованного канала и автоматический запуск.",
+        "es": "Detección del ejecutable, sondeo de canal con nombre e inicio automático.",
+        "pt": "Localização do executável, sondagem de pipe nomeado e início automático."
+      },
+      "properties": {
+        "executable_path": {
+          "type": "string",
+          "title": "Executable path",
+          "description": "Absolute path to an installed or portable NekoControlCenter.exe; keep the whole portable directory.",
+          "x-title-i18n": {
+            "en": "Executable path",
+            "zh-CN": "可执行文件路径",
+            "zh-TW": "可執行檔路徑",
+            "ja": "実行ファイルパス",
+            "ko": "실행 파일 경로",
+            "ru": "Путь к исполняемому файлу",
+            "es": "Ruta del ejecutable",
+            "pt": "Caminho do executável"
+          },
+          "x-description-i18n": {
+            "en": "Absolute path to an installed or portable NekoControlCenter.exe; keep the whole portable directory.",
+            "zh-CN": "安装版或便携版 NekoControlCenter.exe 的绝对路径；便携版必须保留整目录。",
+            "zh-TW": "安裝版或可攜版 NekoControlCenter.exe 的絕對路徑；可攜版必須保留整個目錄。",
+            "ja": "インストール版またはポータブル版 NekoControlCenter.exe の絶対パス。ポータブル版はディレクトリ全体を保持してください。",
+            "ko": "설치版 또는 휴대용 NekoControlCenter.exe의 절대 경로입니다. 휴대용 버전은 전체 디렉터리를 유지하세요.",
+            "ru": "Абсолютный путь к установленному или портативному NekoControlCenter.exe; для портативной версии сохраняйте весь каталог.",
+            "es": "Ruta absoluta a NekoControlCenter.exe instalado o portátil; conserva todo el directorio portátil.",
+            "pt": "Caminho absoluto para NekoControlCenter.exe instalado ou portátil; mantenha todo o diretório portátil."
+          },
+          "default": ""
+        },
+        "development_executable_path": {
+          "type": "string",
+          "title": "Development executable path",
+          "description": "Used only when the primary path is empty; intended for development builds.",
+          "x-title-i18n": {
+            "en": "Development executable path",
+            "zh-CN": "开发可执行文件路径",
+            "zh-TW": "開發可執行檔路徑",
+            "ja": "開発用実行ファイルパス",
+            "ko": "개발 실행 파일 경로",
+            "ru": "Путь к разработочному исполняемому файлу",
+            "es": "Ruta del ejecutable de desarrollo",
+            "pt": "Caminho do executável de desenvolvimento"
+          },
+          "x-description-i18n": {
+            "en": "Used only when the primary path is empty; intended for development builds.",
+            "zh-CN": "仅在未设置上方路径时使用，适合开发构建。",
+            "zh-TW": "僅在未設定上方路徑時使用，適合開發建置。",
+            "ja": "上位パスが空の場合にのみ使用します。開発ビルド向けです。",
+            "ko": "기본 경로가 비어 있을 때만 사용하며 개발 빌드용입니다.",
+            "ru": "Используется только если основной путь пуст; предназначено для разработочных сборок.",
+            "es": "Se usa solo cuando la ruta principal está vacía; pensado para compilaciones de desarrollo.",
+            "pt": "Usado apenas quando o caminho principal está vazio; destinado a compilações de desenvolvimento."
+          },
+          "default": ""
+        },
+        "auto_start": {
+          "type": "boolean",
+          "title": "Launch control center automatically",
+          "description": "Only affects plugin startup; it does not take over or close an existing user instance.",
+          "x-title-i18n": {
+            "en": "Launch control center automatically",
+            "zh-CN": "自动启动控制中心",
+            "zh-TW": "自動啟動控制中心",
+            "ja": "コントロールセンターを自動起動",
+            "ko": "제어 센터 자동 시작",
+            "ru": "Запускать центр управления автоматически",
+            "es": "Iniciar el centro de control automáticamente",
+            "pt": "Iniciar o centro de controle automaticamente"
+          },
+          "x-description-i18n": {
+            "en": "Only affects plugin startup; it does not take over or close an existing user instance.",
+            "zh-CN": "只影响插件启动；不会接管或关闭用户已打开的实例。",
+            "zh-TW": "只影響外掛程式啟動；不會接管或關閉使用者已開啟的實例。",
+            "ja": "プラグイン起動時にのみ適用され、既存のユーザーインスタンスを引き継いだり閉じたりしません。",
+            "ko": "플러그인 시작에만 영향을 주며 기존 사용자 인스턴스를 인계하거나 닫지 않습니다.",
+            "ru": "Влияет только на запуск плагина; не перехватывает и не закрывает существующий экземпляр пользователя.",
+            "es": "Solo afecta al inicio del plugin; no toma el control ni cierra una instancia existente del usuario.",
+            "pt": "Afeta apenas a inicialização do plugin; não assume nem fecha uma instância existente do usuário."
+          },
+          "default": false
+        },
+        "pipe_name": {
+          "type": "string",
+          "title": "Named-pipe override",
+          "description": "Leave empty to use NekoControlCenter.Native.Settings.v1 and fall back to LyricIsland.Native.Settings.v1.",
+          "x-title-i18n": {
+            "en": "Named-pipe override",
+            "zh-CN": "命名管道覆盖",
+            "zh-TW": "命名管道覆寫",
+            "ja": "名前付きパイプの上書き",
+            "ko": "명명된 파이프 재정의",
+            "ru": "Переопределение именованного канала",
+            "es": "Anular canal con nombre",
+            "pt": "Substituir pipe nomeado"
+          },
+          "x-description-i18n": {
+            "en": "Leave empty to use NekoControlCenter.Native.Settings.v1 and fall back to LyricIsland.Native.Settings.v1.",
+            "zh-CN": "留空使用 NekoControlCenter.Native.Settings.v1，并回退 LyricIsland.Native.Settings.v1。",
+            "zh-TW": "留空使用 NekoControlCenter.Native.Settings.v1，並回退 LyricIsland.Native.Settings.v1。",
+            "ja": "空の場合は NekoControlCenter.Native.Settings.v1 を使い、LyricIsland.Native.Settings.v1 にフォールバックします。",
+            "ko": "비워 두면 NekoControlCenter.Native.Settings.v1을 사용하고 LyricIsland.Native.Settings.v1로 대체합니다.",
+            "ru": "Оставьте пустым для NekoControlCenter.Native.Settings.v1 с резервным LyricIsland.Native.Settings.v1.",
+            "es": "Déjalo vacío para usar NekoControlCenter.Native.Settings.v1 y volver a LyricIsland.Native.Settings.v1.",
+            "pt": "Deixe vazio para usar NekoControlCenter.Native.Settings.v1 e voltar para LyricIsland.Native.Settings.v1."
+          },
+          "default": ""
+        },
+        "pipe_timeout_seconds": {
+          "type": "number",
+          "title": "Per-pipe timeout (seconds)",
+          "description": "Maximum wait for one named-pipe request.",
+          "x-title-i18n": {
+            "en": "Per-pipe timeout (seconds)",
+            "zh-CN": "单次管道超时（秒）",
+            "zh-TW": "單次管道逾時（秒）",
+            "ja": "パイプごとのタイムアウト（秒）",
+            "ko": "파이프당 시간 제한(초)",
+            "ru": "Тайм-аут одного канала (секунды)",
+            "es": "Tiempo de espera por canal (segundos)",
+            "pt": "Tempo limite por pipe (segundos)"
+          },
+          "x-description-i18n": {
+            "en": "Maximum wait for one named-pipe request.",
+            "zh-CN": "单次命名管道请求的最大等待时间。",
+            "zh-TW": "單次命名管道請求的最大等待時間。",
+            "ja": "1 回の名前付きパイプ要求の最大待機時間。",
+            "ko": "단일 명명된 파이프 요청의 최대 대기 시간입니다.",
+            "ru": "Максимальное ожидание одного запроса к именованному каналу.",
+            "es": "Espera máxima de una solicitud a un canal con nombre.",
+            "pt": "Espera máxima por uma solicitação de pipe nomeado."
+          },
+          "default": 1.0,
+          "minimum": 0.1,
+          "maximum": 10.0
+        },
+        "probe_timeout_seconds": {
+          "type": "number",
+          "title": "Total probe timeout (seconds)",
+          "description": "Maximum total time spent probing current and legacy pipes.",
+          "x-title-i18n": {
+            "en": "Total probe timeout (seconds)",
+            "zh-CN": "总探测超时（秒）",
+            "zh-TW": "總探測逾時（秒）",
+            "ja": " probing 全体のタイムアウト（秒）",
+            "ko": "전체 검사 시간 제한(초)",
+            "ru": "Общий тайм-аут проверки (секунды)",
+            "es": "Tiempo de espera total de sondeo (segundos)",
+            "pt": "Tempo limite total de sondagem (segundos)"
+          },
+          "x-description-i18n": {
+            "en": "Maximum total time spent probing current and legacy pipes.",
+            "zh-CN": "探测当前与旧版管道所允许的最大总时间。",
+            "zh-TW": "探測目前與舊版管道所允許的最大總時間。",
+            "ja": "現在およびレガシーパイプの probing に使う最大合計時間。",
+            "ko": "현재 및 레거시 파이프 검사에 사용하는 최대 총 시간입니다.",
+            "ru": "Максимальное общее время проверки текущих и старых каналов.",
+            "es": "Tiempo total máximo para sondear canales actuales y heredados.",
+            "pt": "Tempo total máximo para sondar pipes atuais e legados."
+          },
+          "default": 4.0,
+          "minimum": 0.5,
+          "maximum": 30.0
+        },
+        "pipe_retry_delay_ms": {
+          "type": "integer",
+          "title": "Retry delay (milliseconds)",
+          "description": "Delay between bounded named-pipe probes.",
+          "x-title-i18n": {
+            "en": "Retry delay (milliseconds)",
+            "zh-CN": "重试间隔（毫秒）",
+            "zh-TW": "重試間隔（毫秒）",
+            "ja": "再試行間隔（ミリ秒）",
+            "ko": "재시도 간격(밀리초)",
+            "ru": "Задержка повтора (миллисекунды)",
+            "es": "Retraso de reintento (milisegundos)",
+            "pt": "Atraso de nova tentativa (milissegundos)"
+          },
+          "x-description-i18n": {
+            "en": "Delay between bounded named-pipe probes.",
+            "zh-CN": "有界命名管道探测之间的间隔。",
+            "zh-TW": "有界命名管道探測之間的間隔。",
+            "ja": "制限付き名前付きパイプ probing の間隔。",
+            "ko": "제한된 명명된 파이프 검사 사이의 지연 시간입니다.",
+            "ru": "Задержка между ограниченными проверками именованного канала.",
+            "es": "Retraso entre sondeos limitados de canal con nombre.",
+            "pt": "Atraso entre sondagens limitadas de pipe nomeado."
+          },
+          "default": 120,
+          "minimum": 0,
+          "maximum": 5000
+        }
+      }
+    }
+  }
+}

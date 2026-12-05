@@ -1,0 +1,837 @@
+{
+  "build_env": {
+    "arch": "aarch64",
+    "os": "linux",
+    "python": "3.13"
+  },
+  "entries": [
+    {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.check_updates.description",
+        "default": "调用现有 checkUpdate 协议命令"
+      },
+      "event_key": "neko_control_center.check_updates",
+      "event_type": "plugin_entry",
+      "id": "check_updates",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_schema": {},
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.check_updates.name",
+        "default": "检查控制中心更新"
+      },
+      "return_message": "",
+      "timeout": 10.0
+    },
+    {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.open_directory.description",
+        "default": "在文件管理器中显示控制中心所在目录"
+      },
+      "event_key": "neko_control_center.open_install_directory",
+      "event_type": "plugin_entry",
+      "id": "open_install_directory",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_schema": {},
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.open_directory.name",
+        "default": "打开安装目录"
+      },
+      "return_message": "",
+      "timeout": 10.0
+    },
+    {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.reload_modules.description",
+        "default": "调用现有 moduleRefresh 协议命令"
+      },
+      "event_key": "neko_control_center.reload_modules",
+      "event_type": "plugin_entry",
+      "id": "reload_modules",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_schema": {},
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.reload_modules.name",
+        "default": "重载控制中心模块"
+      },
+      "return_message": "",
+      "timeout": 10.0
+    },
+    {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.start_center.description",
+        "default": "启动已安装的控制中心，不复制其文件"
+      },
+      "event_key": "neko_control_center.start_center",
+      "event_type": "plugin_entry",
+      "id": "start_center",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_schema": {},
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.start_center.name",
+        "default": "启动控制中心"
+      },
+      "return_message": "",
+      "timeout": 10.0
+    },
+    {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.status.description",
+        "default": "读取控制中心状态与管理模式"
+      },
+      "event_key": "neko_control_center.status",
+      "event_type": "plugin_entry",
+      "id": "status",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_schema": {},
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.status.name",
+        "default": "控制中心状态"
+      },
+      "return_message": "",
+      "timeout": 10.0
+    },
+    {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.update_config.description",
+        "default": "保存安装路径、管道与自动启动设置"
+      },
+      "event_key": "neko_control_center.update_config",
+      "event_type": "plugin_entry",
+      "id": "update_config",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_start": {
+            "default": false,
+            "title": "Auto Start",
+            "type": "boolean"
+          },
+          "development_executable_path": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Development Executable Path",
+            "type": "string"
+          },
+          "executable_path": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Executable Path",
+            "type": "string"
+          },
+          "pipe_name": {
+            "default": "",
+            "maxLength": 256,
+            "title": "Pipe Name",
+            "type": "string"
+          },
+          "pipe_retry_delay_ms": {
+            "default": 120,
+            "maximum": 2000,
+            "minimum": 0,
+            "title": "Pipe Retry Delay Ms",
+            "type": "integer"
+          },
+          "pipe_timeout_seconds": {
+            "default": 1.0,
+            "maximum": 4.0,
+            "minimum": 0.1,
+            "title": "Pipe Timeout Seconds",
+            "type": "number"
+          },
+          "probe_timeout_seconds": {
+            "default": 4.0,
+            "maximum": 8.0,
+            "minimum": 0.5,
+            "title": "Probe Timeout Seconds",
+            "type": "number"
+          }
+        },
+        "title": "ConfigUpdate",
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_schema": {},
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.update_config.name",
+        "default": "更新控制中心配置"
+      },
+      "return_message": "",
+      "timeout": 10.0
+    }
+  ],
+  "entries_config_sha256": "",
+  "entry_methods": {
+    "check_updates": "check_updates",
+    "open_install_directory": "open_install_directory",
+    "reload_modules": "reload_modules",
+    "start_center": "start_center",
+    "status": "status_entry",
+    "update_config": "update_config"
+  },
+  "handlers": {
+    "neko_control_center.check_updates": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.check_updates.description",
+        "default": "调用现有 checkUpdate 协议命令"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "check_updates",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.check_updates.name",
+        "default": "检查控制中心更新"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center.open_install_directory": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.open_directory.description",
+        "default": "在文件管理器中显示控制中心所在目录"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "open_install_directory",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.open_directory.name",
+        "default": "打开安装目录"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center.reload_modules": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.reload_modules.description",
+        "default": "调用现有 moduleRefresh 协议命令"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "reload_modules",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.reload_modules.name",
+        "default": "重载控制中心模块"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center.start_center": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.start_center.description",
+        "default": "启动已安装的控制中心，不复制其文件"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "start_center",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.start_center.name",
+        "default": "启动控制中心"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center.status": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.status.description",
+        "default": "读取控制中心状态与管理模式"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "status",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.status.name",
+        "default": "控制中心状态"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center.update_config": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.update_config.description",
+        "default": "保存安装路径、管道与自动启动设置"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "update_config",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_start": {
+            "default": false,
+            "title": "Auto Start",
+            "type": "boolean"
+          },
+          "development_executable_path": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Development Executable Path",
+            "type": "string"
+          },
+          "executable_path": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Executable Path",
+            "type": "string"
+          },
+          "pipe_name": {
+            "default": "",
+            "maxLength": 256,
+            "title": "Pipe Name",
+            "type": "string"
+          },
+          "pipe_retry_delay_ms": {
+            "default": 120,
+            "maximum": 2000,
+            "minimum": 0,
+            "title": "Pipe Retry Delay Ms",
+            "type": "integer"
+          },
+          "pipe_timeout_seconds": {
+            "default": 1.0,
+            "maximum": 4.0,
+            "minimum": 0.1,
+            "title": "Pipe Timeout Seconds",
+            "type": "number"
+          },
+          "probe_timeout_seconds": {
+            "default": 4.0,
+            "maximum": 8.0,
+            "minimum": 0.5,
+            "title": "Probe Timeout Seconds",
+            "type": "number"
+          }
+        },
+        "title": "ConfigUpdate",
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.update_config.name",
+        "default": "更新控制中心配置"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center:lifecycle:config_change": {
+      "auto_start": false,
+      "description": "",
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "lifecycle",
+      "extra": {},
+      "id": "config_change",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "lifecycle",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": "config_change",
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": null
+    },
+    "neko_control_center:lifecycle:reload": {
+      "auto_start": false,
+      "description": "",
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "lifecycle",
+      "extra": {},
+      "id": "reload",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "lifecycle",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": "reload",
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": null
+    },
+    "neko_control_center:lifecycle:shutdown": {
+      "auto_start": false,
+      "description": "",
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "lifecycle",
+      "extra": {},
+      "id": "shutdown",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "lifecycle",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": "shutdown",
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": null
+    },
+    "neko_control_center:lifecycle:startup": {
+      "auto_start": false,
+      "description": "",
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "lifecycle",
+      "extra": {},
+      "id": "startup",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "lifecycle",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": "startup",
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": null
+    },
+    "neko_control_center:plugin_entry:check_updates": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.check_updates.description",
+        "default": "调用现有 checkUpdate 协议命令"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "check_updates",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.check_updates.name",
+        "default": "检查控制中心更新"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center:plugin_entry:open_install_directory": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.open_directory.description",
+        "default": "在文件管理器中显示控制中心所在目录"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "open_install_directory",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.open_directory.name",
+        "default": "打开安装目录"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center:plugin_entry:reload_modules": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.reload_modules.description",
+        "default": "调用现有 moduleRefresh 协议命令"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "reload_modules",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.reload_modules.name",
+        "default": "重载控制中心模块"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center:plugin_entry:start_center": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.start_center.description",
+        "default": "启动已安装的控制中心，不复制其文件"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "start_center",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.start_center.name",
+        "default": "启动控制中心"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center:plugin_entry:status": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.status.description",
+        "default": "读取控制中心状态与管理模式"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "status",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.status.name",
+        "default": "控制中心状态"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center:plugin_entry:update_config": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.update_config.description",
+        "default": "保存安装路径、管道与自动启动设置"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "update_config",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_start": {
+            "default": false,
+            "title": "Auto Start",
+            "type": "boolean"
+          },
+          "development_executable_path": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Development Executable Path",
+            "type": "string"
+          },
+          "executable_path": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Executable Path",
+            "type": "string"
+          },
+          "pipe_name": {
+            "default": "",
+            "maxLength": 256,
+            "title": "Pipe Name",
+            "type": "string"
+          },
+          "pipe_retry_delay_ms": {
+            "default": 120,
+            "maximum": 2000,
+            "minimum": 0,
+            "title": "Pipe Retry Delay Ms",
+            "type": "integer"
+          },
+          "pipe_timeout_seconds": {
+            "default": 1.0,
+            "maximum": 4.0,
+            "minimum": 0.1,
+            "title": "Pipe Timeout Seconds",
+            "type": "number"
+          },
+          "probe_timeout_seconds": {
+            "default": 4.0,
+            "maximum": 8.0,
+            "minimum": 0.5,
+            "title": "Probe Timeout Seconds",
+            "type": "number"
+          }
+        },
+        "title": "ConfigUpdate",
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.update_config.name",
+        "default": "更新控制中心配置"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    }
+  },
+  "schema_version": 5,
+  "sdk_version": "0.1.0",
+  "source_bytes": 250181,
+  "source_files": [
+    ".agents/skills/neko-plugin/SKILL.md",
+    ".agents/skills/neko-plugin/agents/openai.yaml",
+    ".agents/skills/neko-plugin/references/core-plugin-contract.md",
+    ".agents/skills/neko-plugin/references/dependencies-and-market.md",
+    ".agents/skills/neko-plugin/references/execution-boundary.md",
+    ".agents/skills/neko-plugin/references/hosted-ui-api.md",
+    ".agents/skills/neko-plugin/references/hosted-ui-authoring.md",
+    ".agents/skills/neko-plugin/references/plugin-checks-and-tests.md",
+    ".agents/skills/neko-plugin/references/plugin-cli-and-debugging.md",
+    ".agents/skills/neko-plugin/references/plugin-creation-workflow.md",
+    ".agents/skills/neko-plugin/references/plugin-system-surface-map.md",
+    ".agents/skills/neko-plugin/references/runtime-model.md",
+    ".github/workflows/release.yml",
+    ".github/workflows/verify.yml",
+    ".gitignore",
+    ".vscode/settings.json",
+    ".vscode/tasks.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "DESIGN.md",
+    "README.md",
+    "__init__.py",
+    "config.example.toml",
+    "config.schema.json",
+    "locales/en.json",
+    "locales/zh-CN.json",
+    "locales/zh-TW.json",
+    "manager.py",
+    "pipe.py",
+    "plugin.toml",
+    "pyproject.toml",
+    "ruff.toml",
+    "tests/conftest.py",
+    "tests/test_manager.py",
+    "tests/test_pipe.py",
+    "tests/test_plugin.py",
+    "tests/test_smoke.py",
+    "ui/panel.tsx"
+  ],
+  "source_sha256": "b8a031ce056651d07ce71a16fc1acac4d2b0c25fc47db9e111d7d72f63f53fed"
+}
