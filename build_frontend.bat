@@ -15,7 +15,7 @@ if errorlevel 1 (
 )
 
 rem --- 0. Built-in PNGTuber models ---
-uv run --no-sync python "%ROOT_DIR%\scripts\unpack_builtin_pngtuber.py"
+call uv run --no-sync python "%ROOT_DIR%\scripts\unpack_builtin_pngtuber.py"
 if errorlevel 1 (
   echo [build_frontend] built-in PNGTuber unpack failed
   exit /b 1
@@ -215,5 +215,5 @@ if "%YUI_NEED_EXTRACT%"=="1" (
 endlocal & exit /b 0
 
 :compare_live2d_timestamps
-uv run --no-sync python -c "import os, sys; print('newer' if os.path.getmtime(sys.argv[1]) > os.path.getmtime(sys.argv[2]) else 'older')" "%~1" "%~2" > "%~3"
+call uv run --no-sync python -c "import os, sys; print('newer' if os.path.getmtime(sys.argv[1]) > os.path.getmtime(sys.argv[2]) else 'older')" "%~1" "%~2" > "%~3"
 exit /b %ERRORLEVEL%
