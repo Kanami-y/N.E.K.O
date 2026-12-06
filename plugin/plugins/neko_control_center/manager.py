@@ -103,16 +103,26 @@ def default_candidates(*, env: dict[str, str] | None = None, platform_name: str 
         )
     return (
         Path("/usr/bin/neko-control-center"),
+        Path("/usr/bin/neko-control-center-app"),
         Path("/opt/NekoControlCenter/neko-control-center"),
+        Path("/opt/NekoControlCenter/neko-control-center-app"),
         Path("/opt/NekoControlCenter/NekoControlCenter"),
         Path("/opt/neko-control-center/neko-control-center"),
+        Path("/opt/neko-control-center/neko-control-center-app"),
         home / ".local" / "bin" / "neko-control-center",
+        home / ".local" / "bin" / "neko-control-center-app",
         home / "Applications" / "NekoControlCenter.AppImage",
+        home / "Applications" / "neko-control-center-app.AppImage",
         data_home / "NekoControlCenter" / "NekoControlCenter.AppImage",
+        data_home / "NekoControlCenter" / "neko-control-center-app.AppImage",
         data_home / "NekoControlCenter" / "neko-control-center",
+        data_home / "NekoControlCenter" / "neko-control-center-app",
         home / "NekoControlCenter" / "NekoControlCenter.AppImage",
+        home / "NekoControlCenter" / "neko-control-center-app.AppImage",
         Path.cwd() / "NekoControlCenter.AppImage",
+        Path.cwd() / "neko-control-center-app.AppImage",
         Path.cwd() / "neko-control-center",
+        Path.cwd() / "neko-control-center-app",
     )
 
 

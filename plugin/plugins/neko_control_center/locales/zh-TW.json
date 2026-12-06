@@ -1,7 +1,7 @@
 {
-  "plugin.name": "灵犀计划•部分•灵动岛N.E.K.O 控制中心",
-  "plugin.description": "灵犀计划•部分•灵动岛N.E.K.O 控制中心的可選啟動器、狀態面板與安全 IPC 操作",
-  "panel.title": "灵犀计划•部分•灵动岛N.E.K.O 控制中心",
+  "plugin.name": "靈犀計劃•部分•靈動島N.E.K.O 控制中心",
+  "plugin.description": "靈犀計劃•部分•靈動島N.E.K.O 控制中心的可選啟動器、狀態面板與安全 IPC 操作",
+  "panel.title": "靈犀計劃•部分•靈動島N.E.K.O 控制中心",
   "panel.subtitle": "啟動、連線與執行狀態一屏掌握 · Windows / Linux / macOS",
   "panel.hero.title": "控制平面總覽",
   "panel.hero.description": "定位已安裝的控制中心，附加或喚醒現有實例，並透過安全的本機 IPC 查看模組、資料與浮窗狀態。",

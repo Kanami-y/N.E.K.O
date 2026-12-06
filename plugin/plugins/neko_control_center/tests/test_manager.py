@@ -147,6 +147,19 @@ def test_development_path_rejects_current_directory() -> None:
         resolve_executable(ControlCenterConfig(development_executable_path="."), windows=False)
 
 
+def test_linux_discovers_tauri_deb_binary_name(tmp_path: Path) -> None:
+    binary = tmp_path / ".local" / "bin" / "neko-control-center-app"
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"fake")
+    resolved = resolve_executable(
+        ControlCenterConfig(),
+        env={"HOME": str(tmp_path), "XDG_DATA_HOME": str(tmp_path / "data")},
+        windows=False,
+    )
+    assert resolved.path == binary
+    assert resolved.source == "installed"
+
+
 def test_bundled_runtime_is_preferred_over_installed_default(tmp_path: Path) -> None:
     bundled = tmp_path / "runtime" / "windows" / "NekoControlCenter.exe"
     bundled.parent.mkdir(parents=True)

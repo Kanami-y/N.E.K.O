@@ -1214,7 +1214,7 @@
   },
   "schema_version": 5,
   "sdk_version": "0.1.0",
-  "source_bytes": 326327,
+  "source_bytes": 351573,
   "source_files": [
     ".agents/skills/neko-plugin/SKILL.md",
     ".agents/skills/neko-plugin/agents/openai.yaml",
@@ -1248,6 +1248,7 @@
     "plugin.toml",
     "pyproject.toml",
     "ruff.toml",
+    "scripts/build_self_contained.py",
     "tests/conftest.py",
     "tests/test_manager.py",
     "tests/test_pipe.py",
@@ -1255,5 +1256,5 @@
     "tests/test_smoke.py",
     "ui/panel.tsx"
   ],
-  "source_sha256": "b79f742565b6dc4a1575dbab736d7df674f1bb5f8731981bf7bf141a252d2b08"
+  "source_sha256": "9083ea6aba26c046d5f72cb3061e8395b515fd25f5becb65d9b39b7afd9cb663"
 }
