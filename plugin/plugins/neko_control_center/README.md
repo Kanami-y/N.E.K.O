@@ -1,6 +1,6 @@
 # N.E.K.O 控制中心插件
 
-可选的 N.E.K.O 控制中心启动器、状态面板与安全 IPC 操作入口。它不内嵌或下载控制中心二进制，也不复制控制中心 UI；安装、模块管理和完整 UI 仍由控制中心自身提供。
+可选的 N.E.K.O 控制中心启动器、状态面板与安全 IPC 操作入口。市场包不内嵌或下载控制中心二进制；离线自包含包可携带 Windows 便携运行库。安装、模块管理和完整 UI 仍由控制中心自身提供。
 
 An optional launcher, status panel, and safe IPC action surface for the standalone N.E.K.O Control Center. It supports the Windows legacy protocol and the cross-platform Tauri protocol without bundling control-center binaries or reimplementing its UI.
 
@@ -29,6 +29,10 @@ The `processId` returned by the native pipe belongs to the native background pro
 ### 便携版
 
 把完整控制中心目录解压到任意位置，并在插件配置中填写 exe 的绝对路径。便携版不能只复制单个 exe；它依赖同目录的资源与运行时文件。
+
+### Windows 自包含插件包
+
+使用 `scripts/build_self_contained.py` 把 Windows 便携包注入 `.neko-plugin` 的 `runtime/windows/`。插件会优先启动内置 exe，无需单独安装控制中心。该包只用于离线或内部分发，体积较大且不满足插件市场二进制限制。
 
 ```toml
 [neko_control_center]

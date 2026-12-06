@@ -26,6 +26,7 @@ class ExecutableNotFoundError(RuntimeError):
 class ControlCenterConfig:
     executable_path: str = ""
     development_executable_path: str = ""
+    bundled_executable_path: str = ""
 
 
 @dataclass(frozen=True)
@@ -147,6 +148,12 @@ def resolve_executable(
         if path is None:
             raise ExecutableNotFoundError(display)
         return ResolvedExecutable(path, "development")
+    if config.bundled_executable_path.strip():
+        display = config.bundled_executable_path.strip()
+        path = _configured_path(display, env)
+        if path is None:
+            raise ExecutableNotFoundError(display)
+        return ResolvedExecutable(path, "bundled")
     path = default_executable(env=env, windows=windows, platform_name=platform_name)
     if path is not None:
         return ResolvedExecutable(path, "installed")

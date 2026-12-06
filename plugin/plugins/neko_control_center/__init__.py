@@ -99,9 +99,15 @@ class NekoControlCenterPlugin(NekoPluginBase):
         self._pipe = NamedPipeClient()
 
     def _manager_config(self) -> ControlCenterConfig:
+        bundled = ""
+        if current_platform() == "windows":
+            candidate = self.plugin_dir / "runtime" / "windows" / "NekoControlCenter.exe"
+            if candidate.is_file():
+                bundled = str(candidate)
         return ControlCenterConfig(
             executable_path=self._settings.executable_path,
             development_executable_path=self._settings.development_executable_path,
+            bundled_executable_path=bundled,
         )
 
     def _pipe_config(self) -> PipeConfig:

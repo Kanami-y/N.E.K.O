@@ -6,11 +6,24 @@
 
 非目标：
 
-- 不内嵌、下载、复制或更新控制中心二进制。
+- 市场包不内嵌、下载、复制或更新控制中心二进制；离线自包含包可携带 Windows 便携运行库。
 - 不复制 15 个 DLL 或控制中心 UI。
 - 不修改 N.E.K.O host。
 - 不终止用户手动启动的控制中心。
 - 不猜测未确认的管道版本或协议命令。
+
+## Windows 自包含发行
+
+市场包继续只包含 Python/TSX 源码，不提交二进制。离线分发可以使用 `scripts/build_self_contained.py` 将 Windows 便携运行库注入已构建的 `.neko-plugin`：
+
+```bash
+python3 scripts/build_self_contained.py \
+  --package /path/to/neko_control_center.neko-plugin \
+  --portable-zip /path/to/NekoControlCenter-5.4.0-Portable.zip \
+  --output /path/to/neko_control_center-self-contained.neko-plugin
+```
+
+自包含包把运行库放在 `runtime/windows/`，插件启动时优先使用内置 `NekoControlCenter.exe`，找不到后才回退到用户配置路径或系统安装路径。该包体积较大且不符合插件市场二进制限制，只用于离线/内部分发。
 
 ## 模块划分
 

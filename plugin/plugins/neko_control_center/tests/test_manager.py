@@ -142,6 +142,18 @@ def test_development_path_rejects_current_directory() -> None:
         resolve_executable(ControlCenterConfig(development_executable_path="."), windows=False)
 
 
+def test_bundled_runtime_is_preferred_over_installed_default(tmp_path: Path) -> None:
+    bundled = tmp_path / "runtime" / "windows" / "NekoControlCenter.exe"
+    bundled.parent.mkdir(parents=True)
+    bundled.write_bytes(b"fake")
+    resolved = resolve_executable(
+        ControlCenterConfig(bundled_executable_path=str(bundled)),
+        windows=False,
+    )
+    assert resolved.path == bundled
+    assert resolved.source == "bundled"
+
+
 @pytest.mark.parametrize("empty", ["", "   ", ".", "bad\x00path"])
 def test_empty_or_unsafe_configured_paths_are_rejected(tmp_path: Path, monkeypatch, empty: str) -> None:
     monkeypatch.chdir(tmp_path)
