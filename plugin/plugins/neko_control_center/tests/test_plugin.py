@@ -257,6 +257,7 @@ async def test_cold_start_reserves_budget_and_polls_until_ipc_ready(monkeypatch,
     assert clock[0] < 8.0
     assert result.value["start_pending"] is False
     assert result.value["wake_accepted"] is True
+    assert result.value["ui_visible"] is None
 
 
 @pytest.mark.asyncio

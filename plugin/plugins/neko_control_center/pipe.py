@@ -144,16 +144,16 @@ def default_pipe_candidates(*, env: dict[str, str] | None = None, platform_name:
         return candidate if len(os.fsencode(candidate)) < 104 else None
 
     if name == "macos":
-        private_tmp = endpoint(environment.get("TMPDIR", "").strip())
+        private_tmp = endpoint(environment.get("TMPDIR", ""))
         if private_tmp is not None:
             return (private_tmp,)
         import tempfile
 
         return (os.path.join(tempfile.gettempdir(), UNIX_SOCKET_NAME),)
-    runtime = endpoint(environment.get("XDG_RUNTIME_DIR", "").strip())
+    runtime = endpoint(environment.get("XDG_RUNTIME_DIR", ""))
     if runtime is not None:
         return (runtime,)
-    home = environment.get("HOME", "").strip()
+    home = environment.get("HOME", "")
     cache = endpoint(os.path.join(home, ".cache")) if home else None
     if cache is not None:
         return (cache,)

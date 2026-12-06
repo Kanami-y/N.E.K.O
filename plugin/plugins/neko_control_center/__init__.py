@@ -327,8 +327,11 @@ class NekoControlCenterPlugin(NekoPluginBase):
         native = await self._safe_native_state(self._pipe_config(deadline=attach_deadline))
         if native.available:
             wake = await self._pipe.wake(self._pipe_config(deadline=deadline), native=native)
-            native = await self._safe_native_state(self._pipe_config(deadline=deadline))
+            refreshed = await self._safe_native_state(self._pipe_config(deadline=deadline))
             state = await self._build_state(native)
+            if refreshed.available:
+                native = refreshed
+                state = await self._build_state(native)
             state["launch"] = None
             state["start_pending"] = False
             state["already_running"] = True
@@ -342,7 +345,7 @@ class NekoControlCenterPlugin(NekoPluginBase):
                 "protocol": wake.protocol,
             }
             state["wake_accepted"] = wake.ok
-            state["ui_visible"] = native.ui_visible if wake.ok else None
+            state["ui_visible"] = native.ui_visible if wake.ok and refreshed.available else None
             if not wake.ok:
                 return Err(SdkError(wake.error_code or "wake_failed"))
             return Ok(state)
@@ -386,7 +389,7 @@ class NekoControlCenterPlugin(NekoPluginBase):
                 "protocol": wake.protocol,
             }
             state["wake_accepted"] = wake.ok
-            state["ui_visible"] = native.ui_visible if wake.ok else None
+            state["ui_visible"] = None
         return Ok(state)
 
     @ui.action(id="reload_modules", label=tr("actions.reload_modules.label", default="重载模块"))
