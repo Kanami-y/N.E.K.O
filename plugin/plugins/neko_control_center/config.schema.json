@@ -84,7 +84,7 @@
     "neko_control_center": {
       "type": "object",
       "title": "Control center settings",
-      "description": "Executable discovery, named-pipe probing, and automatic launch behavior.",
+      "description": "Executable discovery, native pipe/Unix socket probing, overlay polling, and launch behavior.",
       "x-title-i18n": {
         "en": "Control center settings",
         "zh-CN": "控制中心设置",
@@ -96,20 +96,20 @@
         "pt": "Configurações do centro de controle"
       },
       "x-description-i18n": {
-        "en": "Executable discovery, named-pipe probing, and automatic launch behavior.",
-        "zh-CN": "可执行文件定位、命名管道探测与自动启动行为。",
-        "zh-TW": "可執行檔定位、命名管道探測與自動啟動行為。",
-        "ja": "実行ファイルの検出、名前付きパイプの probing、自動起動動作。",
-        "ko": "실행 파일 찾기, 명명된 파이프 검사 및 자동 시작 동작.",
-        "ru": "Поиск исполняемого файла, проверка именованного канала и автоматический запуск.",
-        "es": "Detección del ejecutable, sondeo de canal con nombre e inicio automático.",
-        "pt": "Localização do executável, sondagem de pipe nomeado e início automático."
+        "en": "Executable discovery, native pipe/Unix socket probing, overlay polling, and launch behavior.",
+        "zh-CN": "可执行文件定位、原生管道或 Unix 套接字探测、浮窗轮询与启动行为。",
+        "zh-TW": "可執行檔定位、原生管道或 Unix socket 探測、浮窗輪詢與啟動行為。",
+        "ja": "実行ファイルの検出、ネイティブパイプまたは Unix ソケットの probing、浮窗のポーリングと起動動作。",
+        "ko": "실행 파일 찾기, 네이티브 파이프 또는 Unix 소켓 검사, 오버레이 폴링 및 시작 동작.",
+        "ru": "Поиск исполняемого файла, проверка нативного канала или Unix-сокета, опрос оверлея и запуск.",
+        "es": "Detección del ejecutable, sondeo de pipe nativo o socket Unix, consulta del overlay e inicio.",
+        "pt": "Localização do executável, sondagem de pipe nativo ou socket Unix, consulta do overlay e início."
       },
       "properties": {
         "executable_path": {
           "type": "string",
           "title": "Executable path",
-          "description": "Absolute path to an installed or portable NekoControlCenter.exe; keep the whole portable directory.",
+          "description": "Absolute path to the installed or portable control-center executable for the current platform; keep the whole portable directory.",
           "x-title-i18n": {
             "en": "Executable path",
             "zh-CN": "可执行文件路径",
@@ -121,14 +121,14 @@
             "pt": "Caminho do executável"
           },
           "x-description-i18n": {
-            "en": "Absolute path to an installed or portable NekoControlCenter.exe; keep the whole portable directory.",
-            "zh-CN": "安装版或便携版 NekoControlCenter.exe 的绝对路径；便携版必须保留整目录。",
-            "zh-TW": "安裝版或可攜版 NekoControlCenter.exe 的絕對路徑；可攜版必須保留整個目錄。",
-            "ja": "インストール版またはポータブル版 NekoControlCenter.exe の絶対パス。ポータブル版はディレクトリ全体を保持してください。",
-            "ko": "설치版 또는 휴대용 NekoControlCenter.exe의 절대 경로입니다. 휴대용 버전은 전체 디렉터리를 유지하세요.",
-            "ru": "Абсолютный путь к установленному или портативному NekoControlCenter.exe; для портативной версии сохраняйте весь каталог.",
-            "es": "Ruta absoluta a NekoControlCenter.exe instalado o portátil; conserva todo el directorio portátil.",
-            "pt": "Caminho absoluto para NekoControlCenter.exe instalado ou portátil; mantenha todo o diretório portátil."
+            "en": "Absolute path to the installed or portable control-center executable for the current platform; keep the whole portable directory.",
+            "zh-CN": "当前平台已安装或便携版控制中心可执行文件的绝对路径；便携版必须保留整目录。",
+            "zh-TW": "目前平台已安裝或可攜版控制中心可執行檔的絕對路徑；可攜版必須保留整個目錄。",
+            "ja": "現在のプラットフォーム向けのインストール版またはポータブル版実行ファイルの絶対パス。ポータブル版はディレクトリ全体を保持してください。",
+            "ko": "현재 플랫폼에 설치되거나 휴대용인 제어 센터 실행 파일의 절대 경로입니다. 휴대용 버전은 전체 디렉터리를 유지하세요.",
+            "ru": "Абсолютный путь к исполняемому файлу центра управления для текущей платформы; для портативной версии сохраняйте весь каталог.",
+            "es": "Ruta absoluta al ejecutable del centro de control instalado o portátil para la plataforma actual; conserva todo el directorio portátil.",
+            "pt": "Caminho absoluto para o executável do centro de controle instalado ou portátil da plataforma atual; mantenha todo o diretório portátil."
           },
           "default": ""
         },
@@ -186,34 +186,34 @@
         },
         "pipe_name": {
           "type": "string",
-          "title": "Named-pipe override",
-          "description": "Leave empty to use NekoControlCenter.Native.Settings.v1 and fall back to LyricIsland.Native.Settings.v1.",
+          "title": "Native pipe / Unix socket override",
+          "description": "Leave empty to use the platform default: NekoControlCenter.Native.Settings.v1 with LyricIsland.Native.Settings.v1 fallback on Windows, or neko-control-center.sock on Unix.",
           "x-title-i18n": {
-            "en": "Named-pipe override",
-            "zh-CN": "命名管道覆盖",
-            "zh-TW": "命名管道覆寫",
-            "ja": "名前付きパイプの上書き",
-            "ko": "명명된 파이프 재정의",
-            "ru": "Переопределение именованного канала",
-            "es": "Anular canal con nombre",
-            "pt": "Substituir pipe nomeado"
+            "en": "Native pipe / Unix socket override",
+            "zh-CN": "原生管道 / Unix 套接字覆盖",
+            "zh-TW": "原生管道 / Unix socket 覆寫",
+            "ja": "ネイティブパイプ / Unix ソケットの上書き",
+            "ko": "네이티브 파이프 / Unix 소켓 재정의",
+            "ru": "Переопределение нативного канала / Unix-сокета",
+            "es": "Anular canal nativo / socket Unix",
+            "pt": "Substituir pipe nativo / socket Unix"
           },
           "x-description-i18n": {
-            "en": "Leave empty to use NekoControlCenter.Native.Settings.v1 and fall back to LyricIsland.Native.Settings.v1.",
-            "zh-CN": "留空使用 NekoControlCenter.Native.Settings.v1，并回退 LyricIsland.Native.Settings.v1。",
-            "zh-TW": "留空使用 NekoControlCenter.Native.Settings.v1，並回退 LyricIsland.Native.Settings.v1。",
-            "ja": "空の場合は NekoControlCenter.Native.Settings.v1 を使い、LyricIsland.Native.Settings.v1 にフォールバックします。",
-            "ko": "비워 두면 NekoControlCenter.Native.Settings.v1을 사용하고 LyricIsland.Native.Settings.v1로 대체합니다.",
-            "ru": "Оставьте пустым для NekoControlCenter.Native.Settings.v1 с резервным LyricIsland.Native.Settings.v1.",
-            "es": "Déjalo vacío para usar NekoControlCenter.Native.Settings.v1 y volver a LyricIsland.Native.Settings.v1.",
-            "pt": "Deixe vazio para usar NekoControlCenter.Native.Settings.v1 e voltar para LyricIsland.Native.Settings.v1."
+            "en": "Leave empty to use the platform default: NekoControlCenter.Native.Settings.v1 with LyricIsland.Native.Settings.v1 fallback on Windows, or neko-control-center.sock on Unix.",
+            "zh-CN": "留空使用平台默认值：Windows 为 NekoControlCenter.Native.Settings.v1 并回退 LyricIsland.Native.Settings.v1，Unix 为 neko-control-center.sock。",
+            "zh-TW": "留空使用平台預設值：Windows 為 NekoControlCenter.Native.Settings.v1 並回退 LyricIsland.Native.Settings.v1，Unix 為 neko-control-center.sock。",
+            "ja": "空の場合はプラットフォームの既定値を使います。Windows は NekoControlCenter.Native.Settings.v1 と LyricIsland.Native.Settings.v1 のフォールバック、Unix は neko-control-center.sock です。",
+            "ko": "비워 두면 플랫폼 기본값을 사용합니다. Windows는 NekoControlCenter.Native.Settings.v1과 LyricIsland.Native.Settings.v1 대체 경로, Unix는 neko-control-center.sock입니다.",
+            "ru": "Оставьте пустым для значения платформы: NekoControlCenter.Native.Settings.v1 с резервным LyricIsland.Native.Settings.v1 в Windows или neko-control-center.sock в Unix.",
+            "es": "Déjalo vacío para usar el valor de la plataforma: NekoControlCenter.Native.Settings.v1 con LyricIsland.Native.Settings.v1 en Windows o neko-control-center.sock en Unix.",
+            "pt": "Deixe vazio para usar o padrão da plataforma: NekoControlCenter.Native.Settings.v1 com LyricIsland.Native.Settings.v1 no Windows ou neko-control-center.sock no Unix."
           },
           "default": ""
         },
         "pipe_timeout_seconds": {
           "type": "number",
           "title": "Per-pipe timeout (seconds)",
-          "description": "Maximum wait for one named-pipe request.",
+          "description": "Maximum wait for one native pipe or Unix socket request.",
           "x-title-i18n": {
             "en": "Per-pipe timeout (seconds)",
             "zh-CN": "单次管道超时（秒）",
@@ -225,23 +225,23 @@
             "pt": "Tempo limite por pipe (segundos)"
           },
           "x-description-i18n": {
-            "en": "Maximum wait for one named-pipe request.",
-            "zh-CN": "单次命名管道请求的最大等待时间。",
-            "zh-TW": "單次命名管道請求的最大等待時間。",
-            "ja": "1 回の名前付きパイプ要求の最大待機時間。",
-            "ko": "단일 명명된 파이프 요청의 최대 대기 시간입니다.",
-            "ru": "Максимальное ожидание одного запроса к именованному каналу.",
-            "es": "Espera máxima de una solicitud a un canal con nombre.",
-            "pt": "Espera máxima por uma solicitação de pipe nomeado."
+            "en": "Maximum wait for one native pipe or Unix socket request.",
+            "zh-CN": "单次原生管道或 Unix 套接字请求的最大等待时间。",
+            "zh-TW": "單次原生管道或 Unix socket 請求的最大等待時間。",
+            "ja": "1 回のネイティブパイプまたは Unix ソケット要求の最大待機時間。",
+            "ko": "단일 네이티브 파이프 또는 Unix 소켓 요청의 최대 대기 시간입니다.",
+            "ru": "Максимальное ожидание одного запроса к нативному каналу или Unix-сокету.",
+            "es": "Espera máxima por una solicitud a un canal nativo o socket Unix.",
+            "pt": "Espera máxima por uma solicitação a pipe nativo ou socket Unix."
           },
           "default": 1.0,
           "minimum": 0.1,
-          "maximum": 10.0
+          "maximum": 4.0
         },
         "probe_timeout_seconds": {
           "type": "number",
           "title": "Total probe timeout (seconds)",
-          "description": "Maximum total time spent probing current and legacy pipes.",
+          "description": "Maximum total time spent probing current and legacy native endpoints.",
           "x-title-i18n": {
             "en": "Total probe timeout (seconds)",
             "zh-CN": "总探测超时（秒）",
@@ -253,23 +253,23 @@
             "pt": "Tempo limite total de sondagem (segundos)"
           },
           "x-description-i18n": {
-            "en": "Maximum total time spent probing current and legacy pipes.",
-            "zh-CN": "探测当前与旧版管道所允许的最大总时间。",
-            "zh-TW": "探測目前與舊版管道所允許的最大總時間。",
-            "ja": "現在およびレガシーパイプの probing に使う最大合計時間。",
-            "ko": "현재 및 레거시 파이프 검사에 사용하는 최대 총 시간입니다.",
-            "ru": "Максимальное общее время проверки текущих и старых каналов.",
-            "es": "Tiempo total máximo para sondear canales actuales y heredados.",
-            "pt": "Tempo total máximo para sondar pipes atuais e legados."
+            "en": "Maximum total time spent probing current and legacy native endpoints.",
+            "zh-CN": "探测当前与旧版原生端点所允许的最大总时间。",
+            "zh-TW": "探測目前與舊版原生端點所允許的最大總時間。",
+            "ja": "現在およびレガシーのネイティブ端点を probing する最大合計時間。",
+            "ko": "현재 및 레거시 네이티브 엔드포인트 검사에 사용하는 최대 총 시간입니다.",
+            "ru": "Максимальное общее время проверки текущих и старых нативных конечных точек.",
+            "es": "Tiempo total máximo para sondear endpoints nativos actuales y heredados.",
+            "pt": "Tempo total máximo para sondar endpoints nativos atuais e legados."
           },
           "default": 4.0,
           "minimum": 0.5,
-          "maximum": 30.0
+          "maximum": 8.0
         },
         "pipe_retry_delay_ms": {
           "type": "integer",
           "title": "Retry delay (milliseconds)",
-          "description": "Delay between bounded named-pipe probes.",
+          "description": "Delay between bounded native pipe or Unix socket probes.",
           "x-title-i18n": {
             "en": "Retry delay (milliseconds)",
             "zh-CN": "重试间隔（毫秒）",
@@ -281,18 +281,72 @@
             "pt": "Atraso de nova tentativa (milissegundos)"
           },
           "x-description-i18n": {
-            "en": "Delay between bounded named-pipe probes.",
-            "zh-CN": "有界命名管道探测之间的间隔。",
-            "zh-TW": "有界命名管道探測之間的間隔。",
-            "ja": "制限付き名前付きパイプ probing の間隔。",
-            "ko": "제한된 명명된 파이프 검사 사이의 지연 시간입니다.",
-            "ru": "Задержка между ограниченными проверками именованного канала.",
-            "es": "Retraso entre sondeos limitados de canal con nombre.",
-            "pt": "Atraso entre sondagens limitadas de pipe nomeado."
+            "en": "Delay between bounded native pipe or Unix socket probes.",
+            "zh-CN": "有界原生管道或 Unix 套接字探测之间的间隔。",
+            "zh-TW": "有限制原生管道或 Unix socket 探測之間的間隔。",
+            "ja": "制限付きネイティブパイプまたは Unix ソケット probing の間隔。",
+            "ko": "제한된 네이티브 파이프 또는 Unix 소켓 검사 사이의 지연 시간입니다.",
+            "ru": "Задержка между ограниченными проверками нативного канала или Unix-сокета.",
+            "es": "Retraso entre sondeos limitados de canal nativo o socket Unix.",
+            "pt": "Atraso entre sondagens limitadas de pipe nativo ou socket Unix."
           },
           "default": 120,
           "minimum": 0,
-          "maximum": 5000
+          "maximum": 2000
+        },
+        "overlay_status_poll_seconds": {
+          "type": "number",
+          "title": "Overlay status polling (seconds)",
+          "description": "0 disables automatic panel refresh; a positive value refreshes status at that interval.",
+          "x-title-i18n": {
+            "en": "Overlay status polling (seconds)",
+            "zh-CN": "浮窗状态轮询（秒）",
+            "zh-TW": "浮窗狀態輪詢（秒）",
+            "ja": "浮窗状態のポーリング（秒）",
+            "ko": "오버레이 상태 폴링(초)",
+            "ru": "Опрос состояния оверлея (секунды)",
+            "es": "Consulta del estado del overlay (segundos)",
+            "pt": "Consulta do estado do overlay (segundos)"
+          },
+          "x-description-i18n": {
+            "en": "0 disables automatic panel refresh; a positive value refreshes status at that interval.",
+            "zh-CN": "0 表示禁用自动刷新；大于 0 时按指定间隔刷新状态。",
+            "zh-TW": "0 表示停用自動重新整理；大於 0 時依指定間隔重新整理狀態。",
+            "ja": "0 は自動更新を無効にします。正の値は指定間隔で状態を更新します。",
+            "ko": "0은 자동 새로고침을 비활성화합니다. 양수 값은 해당 간격으로 상태를 새로고침합니다.",
+            "ru": "0 отключает автоматическое обновление; положительное значение обновляет состояние с заданным интервалом.",
+            "es": "0 desactiva la actualización automática; un valor positivo actualiza el estado con ese intervalo.",
+            "pt": "0 desativa a atualização automática; um valor positivo atualiza o estado nesse intervalo."
+          },
+          "default": 0.0,
+          "minimum": 0.0,
+          "maximum": 60.0
+        },
+        "overlay_default_visible": {
+          "type": "boolean",
+          "title": "Show overlay by default",
+          "description": "Chooses the primary show/hide panel button; it never changes the control-center overlay automatically.",
+          "x-title-i18n": {
+            "en": "Show overlay by default",
+            "zh-CN": "默认显示浮窗",
+            "zh-TW": "預設顯示浮窗",
+            "ja": "デフォルトで浮窗を表示",
+            "ko": "기본적으로 오버레이 표시",
+            "ru": "Показывать оверлей по умолчанию",
+            "es": "Mostrar el overlay por defecto",
+            "pt": "Mostrar o overlay por padrão"
+          },
+          "x-description-i18n": {
+            "en": "Chooses the primary show/hide panel button; it never changes the control-center overlay automatically.",
+            "zh-CN": "仅决定显示/隐藏按钮的主次；不会自动修改控制中心的浮窗状态。",
+            "zh-TW": "僅決定顯示/隱藏按鈕的主次；不會自動修改控制中心的浮窗狀態。",
+            "ja": "表示/非表示ボタンの主ボタンを選ぶだけで、控制センターの浮窗を自動変更しません。",
+            "ko": "표시/숨기기 버튼의 주 버튼만 선택하며 제어 센터 오버레이를 자동으로 변경하지 않습니다.",
+            "ru": "Выбирает основную кнопку показа/скрытия; автоматически не меняет оверлей центра управления.",
+            "es": "Elige el botón principal de mostrar/ocultar; nunca cambia el overlay del centro de control automáticamente.",
+            "pt": "Escolhe o botão principal de mostrar/ocultar; nunca altera o overlay do centro de controle automaticamente."
+          },
+          "default": true
         }
       }
     }

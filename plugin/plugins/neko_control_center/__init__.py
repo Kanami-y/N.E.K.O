@@ -1,4 +1,4 @@
-"""Optional N.E.K.O control-center launcher and read-only status panel."""
+"""Optional N.E.K.O control-center launcher, status panel, and safe IPC actions."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from .manager import (
     current_platform,
     resolve_executable,
 )
-from .pipe import NamedPipeClient, NativeState, PipeConfig
+from .pipe import LEGACY_PROTOCOL, TAURI_PROTOCOL, NamedPipeClient, NativeState, PipeConfig
 
 
 class ConfigUpdate(BaseModel):
@@ -43,6 +43,14 @@ class ConfigUpdate(BaseModel):
     pipe_timeout_seconds: float = Field(default=1.0, ge=0.1, le=4.0)
     probe_timeout_seconds: float = Field(default=4.0, ge=0.5, le=8.0)
     pipe_retry_delay_ms: int = Field(default=120, ge=0, le=2000)
+    overlay_status_poll_seconds: float = Field(default=0.0, ge=0.0, le=60.0)
+    overlay_default_visible: bool = True
+
+
+class OverlayVisibilityUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    visible: bool = Field(strict=True)
 
 
 @neko_plugin
@@ -70,6 +78,18 @@ class NekoControlCenterPlugin(NekoPluginBase):
         )
         pipe_retry_delay_ms: int = SettingsField(
             120, hot=True, ge=0, le=2000, description="Delay between bounded pipe retries"
+        )
+        overlay_status_poll_seconds: float = SettingsField(
+            0.0,
+            hot=True,
+            ge=0.0,
+            le=60.0,
+            description="Overlay status polling interval; 0 disables panel polling",
+        )
+        overlay_default_visible: bool = SettingsField(
+            True,
+            hot=True,
+            description="Preferred overlay visibility for panel controls; never applied automatically",
         )
 
     def __init__(self, ctx: Any) -> None:
@@ -141,7 +161,14 @@ class NekoControlCenterPlugin(NekoPluginBase):
             return await self._pipe.probe_state(self._pipe_config())
         except Exception as exc:
             self.logger.warning("Control-center pipe probe failed: %s", type(exc).__name__)
-            return NativeState(False, probed_at="", error_code="probe_failed")
+            platform = current_platform()
+            return NativeState(
+                False,
+                probed_at="",
+                error_code="probe_failed",
+                platform=platform,
+                transport="unix_socket" if platform != "windows" else "named_pipe",
+            )
 
     def _executable_for_display(self) -> tuple[str | None, bool]:
         try:
@@ -150,13 +177,63 @@ class NekoControlCenterPlugin(NekoPluginBase):
             fallback = self._settings.executable_path or self._settings.development_executable_path or exc.path
             return fallback, False
 
+    def _overlay_action_supported(self, native: NativeState) -> bool:
+        return (
+            native.available
+            and native.protocol == TAURI_PROTOCOL
+            and native.overlay_status in {"disabled", "hidden", "visible"}
+        )
+
+    def _allowed_commands(self, native: NativeState) -> tuple[str, ...]:
+        if not native.available:
+            return ()
+        if native.protocol == LEGACY_PROTOCOL:
+            return ("state", "moduleRefresh", "checkUpdate")
+        if native.protocol != TAURI_PROTOCOL:
+            return ()
+        commands = ["get_state", "check_updates", "test_notification", "get_system_metrics"]
+        if self._overlay_action_supported(native):
+            commands.extend(("set_overlay_visible", "open_overlay_settings"))
+        return tuple(commands)
+
+    async def _run_pipe_command(
+        self,
+        command: str,
+        *,
+        native: NativeState | None = None,
+        value: Any = None,
+    ):
+        state = native or await self._safe_native_state()
+        allowed = self._allowed_commands(state)
+        if command not in allowed:
+            return Err(SdkError("unsupported"))
+        result = await self._pipe.send_command(
+            command,
+            value=value,
+            config=self._pipe_config(),
+            protocol=state.protocol,
+            allowed_commands=allowed,
+            read_only=command in {"check_updates", "get_system_metrics"},
+        )
+        if not result.ok:
+            return Err(SdkError(result.error_code or "command_failed"))
+        payload: dict[str, Any] = {
+            "command": result.command,
+            "pipe_name": result.pipe_name,
+            "attempts": result.attempts,
+            "protocol": result.protocol,
+        }
+        if result.value is not None:
+            payload["value"] = result.value
+        return Ok(payload)
+
     async def _build_state(self, native: NativeState | None = None) -> dict[str, Any]:
         if native is None:
             native = await self._safe_native_state()
         managed = self._manager.status()
         executable, executable_exists = self._executable_for_display()
-        candidates = self._pipe_config().candidates
-        mutation_supported = native.available and bool(candidates) and native.pipe_name == candidates[0]
+        allowed_commands = self._allowed_commands(native)
+        overlay_supported = self._overlay_action_supported(native)
         is_windows = current_platform() == "windows"
         if managed.managed:
             mode = "managed"
@@ -164,6 +241,9 @@ class NekoControlCenterPlugin(NekoPluginBase):
             mode = "attached"
         else:
             mode = "detached"
+        overlay = dict(native.overlay or {})
+        overlay_status = native.overlay_status if native.available else "unsupported"
+        overlay.update({"status": overlay_status, "supported": overlay_supported})
         return {
             "mode": mode,
             "platform": current_platform(),
@@ -171,20 +251,28 @@ class NekoControlCenterPlugin(NekoPluginBase):
             "running": native.available,
             "managed": managed.as_dict(),
             "native": native.as_dict(),
+            "protocol": native.protocol,
+            "protocol_version": native.protocol_version,
+            "overlay": overlay,
+            "overlay_status": overlay_status,
             "executable": executable,
             "executable_exists": executable_exists,
             "install_directory": os.path.dirname(executable) if executable else None,
             "config": self._settings.model_dump(),
             "capabilities": {
                 "native_state": native.available,
-                "module_refresh": mutation_supported,
-                "check_update": mutation_supported,
+                "module_refresh": "moduleRefresh" in allowed_commands,
+                "check_update": "checkUpdate" in allowed_commands or "check_updates" in allowed_commands,
+                "overlay_visibility": "set_overlay_visible" in allowed_commands,
+                "open_overlay_settings": "open_overlay_settings" in allowed_commands,
+                "test_notification": "test_notification" in allowed_commands,
+                "system_metrics": "get_system_metrics" in allowed_commands,
                 "open_center": executable_exists,
                 "open_install_directory": executable_exists,
-                "windows_modules": is_windows,
-                "windows_software_update": is_windows and mutation_supported,
+                "windows_modules": is_windows and native.protocol == LEGACY_PROTOCOL,
+                "windows_software_update": is_windows and "checkUpdate" in allowed_commands,
             },
-            "supported_pipe_commands": ["state", "moduleRefresh", "checkUpdate"],
+            "supported_pipe_commands": list(allowed_commands),
             "logs": self._manager.events(),
         }
 
@@ -255,10 +343,7 @@ class NekoControlCenterPlugin(NekoPluginBase):
         timeout=10.0,
     )
     async def reload_modules(self, **_):
-        result = await self._pipe.send_command("moduleRefresh", config=self._pipe_config())
-        if not result.ok:
-            return Err(SdkError(result.error_code or "command_failed"))
-        return Ok({"command": result.command, "pipe_name": result.pipe_name, "attempts": result.attempts})
+        return await self._run_pipe_command("moduleRefresh")
 
     @ui.action(id="check_updates", label=tr("actions.check_updates.label", default="检查更新"))
     @plugin_entry(
@@ -268,10 +353,52 @@ class NekoControlCenterPlugin(NekoPluginBase):
         timeout=10.0,
     )
     async def check_updates(self, **_):
-        result = await self._pipe.send_command("checkUpdate", config=self._pipe_config())
-        if not result.ok:
-            return Err(SdkError(result.error_code or "command_failed"))
-        return Ok({"command": result.command, "pipe_name": result.pipe_name, "attempts": result.attempts})
+        native = await self._safe_native_state()
+        command = "check_updates" if native.protocol == TAURI_PROTOCOL else "checkUpdate"
+        return await self._run_pipe_command(command, native=native)
+
+    @ui.action(id="set_overlay_visible", label=tr("actions.set_overlay_visible.label", default="显示 / 隐藏浮窗"))
+    @plugin_entry(
+        id="set_overlay_visible",
+        name=tr("entries.set_overlay_visible.name", default="设置浮窗显示状态"),
+        description=tr("entries.set_overlay_visible.description", default="在 Tauri 控制中心支持时显示或隐藏浮窗"),
+        params=OverlayVisibilityUpdate,
+        timeout=10.0,
+    )
+    async def set_overlay_visible(self, params: OverlayVisibilityUpdate, **_):
+        return await self._run_pipe_command(
+            "set_overlay_visible",
+            value={"visible": params.visible},
+        )
+
+    @ui.action(id="open_overlay_settings", label=tr("actions.open_overlay_settings.label", default="浮窗设置"))
+    @plugin_entry(
+        id="open_overlay_settings",
+        name=tr("entries.open_overlay_settings.name", default="打开浮窗设置"),
+        description=tr("entries.open_overlay_settings.description", default="打开 Tauri 控制中心的浮窗设置"),
+        timeout=10.0,
+    )
+    async def open_overlay_settings(self, **_):
+        return await self._run_pipe_command("open_overlay_settings")
+
+    @ui.action(id="test_notification", label=tr("actions.test_notification.label", default="测试通知"))
+    @plugin_entry(
+        id="test_notification",
+        name=tr("entries.test_notification.name", default="测试控制中心通知"),
+        description=tr("entries.test_notification.description", default="请求 Tauri 控制中心发送测试通知"),
+        timeout=10.0,
+    )
+    async def test_notification(self, **_):
+        return await self._run_pipe_command("test_notification")
+
+    @plugin_entry(
+        id="get_system_metrics",
+        name=tr("entries.get_system_metrics.name", default="读取系统指标"),
+        description=tr("entries.get_system_metrics.description", default="读取 Tauri 控制中心提供的系统指标"),
+        timeout=10.0,
+    )
+    async def get_system_metrics(self, **_):
+        return await self._run_pipe_command("get_system_metrics")
 
     @ui.action(id="open_install_directory", label=tr("actions.open_directory.label", default="打开安装目录"))
     @plugin_entry(

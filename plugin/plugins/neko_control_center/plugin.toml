@@ -1,11 +1,11 @@
 [plugin]
 id = "neko_control_center"
 name = "N.E.K.O 控制中心"
-description = "可选的控制中心启动器与只读状态面板；不内嵌二进制，不复制控制中心 UI。"
+description = "可选的控制中心启动器、状态面板与安全 IPC 操作；支持 Windows 旧协议和 Tauri 跨平台协议，不内嵌二进制。"
 version = "0.1.0"
 type = "plugin"
 entry = "plugin.plugins.neko_control_center:NekoControlCenterPlugin"
-keywords = ["neko", "control-center", "launcher", "status"]
+keywords = ["neko", "control-center", "launcher", "status", "tauri", "overlay"]
 
 [plugin.sdk]
 recommended = ">=0.1.0,<0.2.0"
@@ -40,6 +40,8 @@ pipe_name = ""
 pipe_timeout_seconds = 1.0
 probe_timeout_seconds = 4.0
 pipe_retry_delay_ms = 120
+overlay_status_poll_seconds = 0.0
+overlay_default_visible = true
 
 [permissions.require."system.process:spawn"]
 reason = { zh-CN = "启动用户已安装的 N.E.K.O 控制中心，并打开其安装目录。", zh-TW = "啟動使用者已安裝的 N.E.K.O 控制中心，並開啟其安裝目錄。", en = "Launch the user-installed N.E.K.O control center and open its install folder.", ja = "ユーザーがインストールした N.E.K.O コントロールセンターを起動し、インストール先を開きます。", ko = "사용자가 설치한 N.E.K.O 제어 센터를 시작하고 설치 폴더를 엽니다.", ru = "Запускает установленный пользователем центр управления N.E.K.O и открывает его папку установки.", es = "Inicia el centro de control N.E.K.O instalado por el usuario y abre su carpeta de instalación.", pt = "Inicia o centro de controle N.E.K.O instalado pelo usuário e abre sua pasta de instalação." }

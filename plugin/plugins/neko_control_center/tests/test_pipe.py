@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 from plugin.plugins.neko_control_center.pipe import (
     DEFAULT_PIPE_NAMES,
+    LEGACY_PROTOCOL,
+    TAURI_PROTOCOL,
     NamedPipeClient,
     PipeConfig,
     PipeError,
@@ -77,10 +79,33 @@ def state_response() -> dict[str, object]:
     }
 
 
+def tauri_response(value: dict[str, object] | None = None) -> dict[str, object]:
+    return {
+        "version": 1,
+        "ok": True,
+        "value": value if value is not None else {
+            "version": "0.1.0",
+            "settings": {},
+            "processId": None,
+            "moduleReady": None,
+            "overlay": {
+                "config": {"enabled": True},
+                "runtime": {
+                    "visible": True,
+                    "componentCount": 3,
+                    "desktopComponentCount": 1,
+                    "displays": [{"id": "screen-1", "width": 1920, "height": 1080}],
+                },
+            },
+        },
+        "error": None,
+    }
+
+
 @pytest.mark.asyncio
 async def test_state_request_is_one_json_line_and_parses_display_version() -> None:
     transport = FakeTransport({DEFAULT_PIPE_NAMES[0]: [state_response()]})
-    client = NamedPipeClient(transport)
+    client = NamedPipeClient(transport, platform_name="windows")
 
     state = await client.probe_state(PipeConfig(pipe_name=DEFAULT_PIPE_NAMES[0], total_timeout_seconds=0.5))
 
@@ -90,6 +115,8 @@ async def test_state_request_is_one_json_line_and_parses_display_version() -> No
     assert state.native_process_id == 1234
     assert state.module_ready is True
     assert state.module_errors == {"audio": "not ready"}
+    assert state.protocol == LEGACY_PROTOCOL
+    assert state.protocol_version == 1
     assert transport.closed == [100]
 
 
@@ -114,7 +141,7 @@ async def test_state_falls_back_to_legacy_pipe() -> None:
 @pytest.mark.asyncio
 async def test_pipe_timeout_is_bounded_and_returns_unknown() -> None:
     transport = FakeTransport({DEFAULT_PIPE_NAMES[0]: [None]})
-    client = NamedPipeClient(transport)
+    client = NamedPipeClient(transport, platform_name="windows")
     started = time.monotonic()
 
     state = await client.probe_state(
@@ -140,6 +167,8 @@ async def test_delivered_mutation_is_never_replayed() -> None:
     result = await client.send_command(
         "moduleRefresh",
         config=PipeConfig(pipe_name=DEFAULT_PIPE_NAMES[0], total_timeout_seconds=0.5, retry_delay_seconds=0),
+        protocol=LEGACY_PROTOCOL,
+        allowed_commands=("moduleRefresh",),
     )
 
     assert result.ok is False
@@ -161,6 +190,141 @@ def test_parse_state_accepts_legacy_integer_version() -> None:
     response = state_response()
     response["version"] = 1
     assert parse_native_state(response).available is True
+
+
+def test_parse_tauri_state_accepts_nullable_identity_and_maps_overlay() -> None:
+    state = parse_native_state(tauri_response(), platform_name="linux")
+
+    assert state.available is True
+    assert state.protocol == TAURI_PROTOCOL
+    assert state.protocol_version == 1
+    assert state.version == "0.1.0"
+    assert state.native_process_id is None
+    assert state.module_ready is None
+    assert state.island_visible is True
+    assert state.overlay_status == "visible"
+    assert state.overlay is not None
+    assert state.overlay["component_count"] == 3
+    assert state.overlay["desktop_component_count"] == 1
+    assert state.overlay["displays"] == [{"id": "screen-1", "width": 1920, "height": 1080}]
+
+
+def test_parse_old_tauri_state_without_overlay_remains_available() -> None:
+    response = tauri_response({"version": "0.1.0", "settings": {}, "processId": None, "moduleReady": None})
+    state = parse_native_state(response, platform_name="linux")
+
+    assert state.available is True
+    assert state.protocol == TAURI_PROTOCOL
+    assert state.overlay is None
+    assert state.island_visible is None
+    assert state.overlay_status == "unsupported"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"version": 2, "ok": True, "value": {"version": "0.1.0"}, "error": None},
+        {"version": True, "ok": True, "value": {"version": "0.1.0"}, "error": None},
+        {"version": 1, "value": {"version": "0.1.0"}, "error": None},
+        {"version": 1, "ok": True, "value": {"version": "0.1.0"}, "error": {"code": "bad", "message": "bad"}},
+        {"version": 1, "ok": False, "value": {"version": "0.1.0"}, "error": {"code": "bad", "message": "bad"}},
+        {"version": 1, "ok": True, "value": {"version": ""}, "error": None},
+        {"version": 1, "ok": True, "value": {"version": "0.1.0", "settings": []}, "error": None},
+        {"version": 1, "ok": True, "value": {"version": "0.1.0"}, "error": None},
+        {"version": 1, "ok": True, "value": {"version": "0.1.0"}, "error": None, "success": True},
+    ],
+)
+def test_parse_tauri_state_rejects_malformed_or_mixed_envelopes(response: dict[str, object]) -> None:
+    state = parse_native_state(response, platform_name="linux")
+    assert state.available is False
+    assert state.error_code == "protocol_error"
+
+
+def test_parse_legacy_state_still_requires_windows_module_flag() -> None:
+    response = state_response()
+    response.pop("moduleReady")
+    assert parse_native_state(response, platform_name="windows").available is False
+    assert parse_native_state(response, platform_name="linux").available is True
+
+
+@pytest.mark.asyncio
+async def test_unix_probe_uses_get_state_before_legacy_state() -> None:
+    path = "/run/user/1000/neko-control-center.sock"
+    transport = FakeTransport({path: [b"not-json\n", state_response()]})
+    client = NamedPipeClient(transport, platform_name="linux")
+
+    state = await client.probe_state(PipeConfig(pipe_name=path, total_timeout_seconds=0.5, retry_delay_seconds=0))
+
+    assert state.available is True
+    assert state.protocol == LEGACY_PROTOCOL
+    assert [json.loads(line)["command"] for line in transport.writes] == ["get_state", "state"]
+
+
+@pytest.mark.asyncio
+async def test_windows_probe_uses_legacy_state_before_get_state() -> None:
+    transport = FakeTransport({DEFAULT_PIPE_NAMES[0]: [tauri_response()]})
+    client = NamedPipeClient(transport, platform_name="windows")
+
+    state = await client.probe_state(PipeConfig(total_timeout_seconds=0.5, retry_delay_seconds=0))
+
+    assert state.available is True
+    assert state.protocol == TAURI_PROTOCOL
+    assert json.loads(transport.writes[0])["command"] == "state"
+
+
+@pytest.mark.asyncio
+async def test_disallowed_command_never_writes_to_pipe() -> None:
+    transport = FakeTransport({DEFAULT_PIPE_NAMES[0]: [state_response()]})
+    client = NamedPipeClient(transport, platform_name="windows")
+
+    result = await client.send_command(
+        "set_overlay_visible",
+        config=PipeConfig(pipe_name=DEFAULT_PIPE_NAMES[0]),
+        protocol=LEGACY_PROTOCOL,
+        allowed_commands=("state", "moduleRefresh", "checkUpdate"),
+    )
+
+    assert result.ok is False
+    assert result.error_code == "unsupported"
+    assert transport.writes == []
+
+
+@pytest.mark.asyncio
+async def test_command_without_known_protocol_never_writes_to_pipe() -> None:
+    transport = FakeTransport({DEFAULT_PIPE_NAMES[0]: [state_response()]})
+    client = NamedPipeClient(transport, platform_name="windows")
+
+    result = await client.send_command("moduleRefresh", config=PipeConfig(pipe_name=DEFAULT_PIPE_NAMES[0]))
+
+    assert result.ok is False
+    assert result.error_code == "unsupported"
+    assert transport.writes == []
+
+
+@pytest.mark.asyncio
+async def test_tauri_command_accepts_null_value_and_maps_unknown_command() -> None:
+    path = "/run/user/1000/neko-control-center.sock"
+    transport = FakeTransport({
+        path: [
+            {"version": 1, "ok": True, "value": None, "error": None},
+            {"version": 1, "ok": False, "value": None, "error": {"code": "unknown_command", "message": "missing"}},
+        ]
+    })
+    client = NamedPipeClient(transport, platform_name="linux")
+    config = PipeConfig(pipe_name=path, total_timeout_seconds=0.5, retry_delay_seconds=0)
+
+    success = await client.send_command(
+        "test_notification", config=config, protocol=TAURI_PROTOCOL, allowed_commands=("test_notification",)
+    )
+    failure = await client.send_command(
+        "open_overlay_settings", config=config, protocol=TAURI_PROTOCOL, allowed_commands=("open_overlay_settings",)
+    )
+
+    assert success.ok is True
+    assert success.value is None
+    assert success.protocol == TAURI_PROTOCOL
+    assert failure.ok is False
+    assert failure.error_code == "unsupported"
 
 
 def test_default_ipc_candidates_are_platform_specific() -> None:
@@ -220,7 +384,7 @@ async def test_unix_socket_round_trip(tmp_path: Path) -> None:
     assert state.platform == "linux"
     assert state.transport == "unix_socket"
     assert state.module_ready is None
-    assert received == [b'{"version":1,"command":"state","value":null}\n']
+    assert received == [b'{"version":1,"command":"get_state","value":null}\n']
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")

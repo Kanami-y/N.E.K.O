@@ -32,6 +32,30 @@
     {
       "auto_start": false,
       "description": {
+        "$i18n": "entries.get_system_metrics.description",
+        "default": "读取 Tauri 控制中心提供的系统指标"
+      },
+      "event_key": "neko_control_center.get_system_metrics",
+      "event_type": "plugin_entry",
+      "id": "get_system_metrics",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_schema": {},
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.get_system_metrics.name",
+        "default": "读取系统指标"
+      },
+      "return_message": "",
+      "timeout": 10.0
+    },
+    {
+      "auto_start": false,
+      "description": {
         "$i18n": "entries.open_directory.description",
         "default": "在文件管理器中显示控制中心所在目录"
       },
@@ -56,6 +80,30 @@
     {
       "auto_start": false,
       "description": {
+        "$i18n": "entries.open_overlay_settings.description",
+        "default": "打开 Tauri 控制中心的浮窗设置"
+      },
+      "event_key": "neko_control_center.open_overlay_settings",
+      "event_type": "plugin_entry",
+      "id": "open_overlay_settings",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_schema": {},
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.open_overlay_settings.name",
+        "default": "打开浮窗设置"
+      },
+      "return_message": "",
+      "timeout": 10.0
+    },
+    {
+      "auto_start": false,
+      "description": {
         "$i18n": "entries.reload_modules.description",
         "default": "调用现有 moduleRefresh 协议命令"
       },
@@ -73,6 +121,40 @@
       "name": {
         "$i18n": "entries.reload_modules.name",
         "default": "重载控制中心模块"
+      },
+      "return_message": "",
+      "timeout": 10.0
+    },
+    {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.set_overlay_visible.description",
+        "default": "在 Tauri 控制中心支持时显示或隐藏浮窗"
+      },
+      "event_key": "neko_control_center.set_overlay_visible",
+      "event_type": "plugin_entry",
+      "id": "set_overlay_visible",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "visible": {
+            "title": "Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "visible"
+        ],
+        "title": "OverlayVisibilityUpdate",
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_schema": {},
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.set_overlay_visible.name",
+        "default": "设置浮窗显示状态"
       },
       "return_message": "",
       "timeout": 10.0
@@ -128,6 +210,30 @@
     {
       "auto_start": false,
       "description": {
+        "$i18n": "entries.test_notification.description",
+        "default": "请求 Tauri 控制中心发送测试通知"
+      },
+      "event_key": "neko_control_center.test_notification",
+      "event_type": "plugin_entry",
+      "id": "test_notification",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_schema": {},
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.test_notification.name",
+        "default": "测试控制中心通知"
+      },
+      "return_message": "",
+      "timeout": 10.0
+    },
+    {
+      "auto_start": false,
+      "description": {
         "$i18n": "entries.update_config.description",
         "default": "保存安装路径、管道与自动启动设置"
       },
@@ -153,6 +259,18 @@
             "maxLength": 1024,
             "title": "Executable Path",
             "type": "string"
+          },
+          "overlay_default_visible": {
+            "default": true,
+            "title": "Overlay Default Visible",
+            "type": "boolean"
+          },
+          "overlay_status_poll_seconds": {
+            "default": 0.0,
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Overlay Status Poll Seconds",
+            "type": "number"
           },
           "pipe_name": {
             "default": "",
@@ -200,10 +318,14 @@
   "entries_config_sha256": "",
   "entry_methods": {
     "check_updates": "check_updates",
+    "get_system_metrics": "get_system_metrics",
     "open_install_directory": "open_install_directory",
+    "open_overlay_settings": "open_overlay_settings",
     "reload_modules": "reload_modules",
+    "set_overlay_visible": "set_overlay_visible",
     "start_center": "start_center",
     "status": "status_entry",
+    "test_notification": "test_notification",
     "update_config": "update_config"
   },
   "handlers": {
@@ -230,6 +352,38 @@
       "name": {
         "$i18n": "entries.check_updates.name",
         "default": "检查控制中心更新"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center.get_system_metrics": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.get_system_metrics.description",
+        "default": "读取 Tauri 控制中心提供的系统指标"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "get_system_metrics",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.get_system_metrics.name",
+        "default": "读取系统指标"
       },
       "persist": null,
       "quick_action": false,
@@ -271,6 +425,38 @@
       },
       "timeout": 10.0
     },
+    "neko_control_center.open_overlay_settings": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.open_overlay_settings.description",
+        "default": "打开 Tauri 控制中心的浮窗设置"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "open_overlay_settings",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.open_overlay_settings.name",
+        "default": "打开浮窗设置"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
     "neko_control_center.reload_modules": {
       "auto_start": false,
       "description": {
@@ -294,6 +480,48 @@
       "name": {
         "$i18n": "entries.reload_modules.name",
         "default": "重载控制中心模块"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center.set_overlay_visible": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.set_overlay_visible.description",
+        "default": "在 Tauri 控制中心支持时显示或隐藏浮窗"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "set_overlay_visible",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "visible": {
+            "title": "Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "visible"
+        ],
+        "title": "OverlayVisibilityUpdate",
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.set_overlay_visible.name",
+        "default": "设置浮窗显示状态"
       },
       "persist": null,
       "quick_action": false,
@@ -367,6 +595,38 @@
       },
       "timeout": 10.0
     },
+    "neko_control_center.test_notification": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.test_notification.description",
+        "default": "请求 Tauri 控制中心发送测试通知"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "test_notification",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.test_notification.name",
+        "default": "测试控制中心通知"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
     "neko_control_center.update_config": {
       "auto_start": false,
       "description": {
@@ -397,6 +657,18 @@
             "maxLength": 1024,
             "title": "Executable Path",
             "type": "string"
+          },
+          "overlay_default_visible": {
+            "default": true,
+            "title": "Overlay Default Visible",
+            "type": "boolean"
+          },
+          "overlay_status_poll_seconds": {
+            "default": 0.0,
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Overlay Status Poll Seconds",
+            "type": "number"
           },
           "pipe_name": {
             "default": "",
@@ -582,6 +854,38 @@
       },
       "timeout": 10.0
     },
+    "neko_control_center:plugin_entry:get_system_metrics": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.get_system_metrics.description",
+        "default": "读取 Tauri 控制中心提供的系统指标"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "get_system_metrics",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.get_system_metrics.name",
+        "default": "读取系统指标"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
     "neko_control_center:plugin_entry:open_install_directory": {
       "auto_start": false,
       "description": {
@@ -614,6 +918,38 @@
       },
       "timeout": 10.0
     },
+    "neko_control_center:plugin_entry:open_overlay_settings": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.open_overlay_settings.description",
+        "default": "打开 Tauri 控制中心的浮窗设置"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "open_overlay_settings",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.open_overlay_settings.name",
+        "default": "打开浮窗设置"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
     "neko_control_center:plugin_entry:reload_modules": {
       "auto_start": false,
       "description": {
@@ -637,6 +973,48 @@
       "name": {
         "$i18n": "entries.reload_modules.name",
         "default": "重载控制中心模块"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
+    "neko_control_center:plugin_entry:set_overlay_visible": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.set_overlay_visible.description",
+        "default": "在 Tauri 控制中心支持时显示或隐藏浮窗"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "set_overlay_visible",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "visible": {
+            "title": "Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "visible"
+        ],
+        "title": "OverlayVisibilityUpdate",
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.set_overlay_visible.name",
+        "default": "设置浮窗显示状态"
       },
       "persist": null,
       "quick_action": false,
@@ -710,6 +1088,38 @@
       },
       "timeout": 10.0
     },
+    "neko_control_center:plugin_entry:test_notification": {
+      "auto_start": false,
+      "description": {
+        "$i18n": "entries.test_notification.description",
+        "default": "请求 Tauri 控制中心发送测试通知"
+      },
+      "dynamic": false,
+      "enabled": true,
+      "event_type": "plugin_entry",
+      "extra": {},
+      "id": "test_notification",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "action",
+      "llm_result_fields": null,
+      "llm_result_schema": null,
+      "metadata": {},
+      "model_validate": true,
+      "name": {
+        "$i18n": "entries.test_notification.name",
+        "default": "测试控制中心通知"
+      },
+      "persist": null,
+      "quick_action": false,
+      "quick_action_config": {
+        "icon": null,
+        "priority": 0
+      },
+      "timeout": 10.0
+    },
     "neko_control_center:plugin_entry:update_config": {
       "auto_start": false,
       "description": {
@@ -740,6 +1150,18 @@
             "maxLength": 1024,
             "title": "Executable Path",
             "type": "string"
+          },
+          "overlay_default_visible": {
+            "default": true,
+            "title": "Overlay Default Visible",
+            "type": "boolean"
+          },
+          "overlay_status_poll_seconds": {
+            "default": 0.0,
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Overlay Status Poll Seconds",
+            "type": "number"
           },
           "pipe_name": {
             "default": "",
@@ -792,7 +1214,7 @@
   },
   "schema_version": 5,
   "sdk_version": "0.1.0",
-  "source_bytes": 273370,
+  "source_bytes": 326327,
   "source_files": [
     ".agents/skills/neko-plugin/SKILL.md",
     ".agents/skills/neko-plugin/agents/openai.yaml",
@@ -833,5 +1255,5 @@
     "tests/test_smoke.py",
     "ui/panel.tsx"
   ],
-  "source_sha256": "cba0ef026cba92785777b2e21891a9b23b4b64a98a1d66a40421bf1a874f9345"
+  "source_sha256": "b79f742565b6dc4a1575dbab736d7df674f1bb5f8731981bf7bf141a252d2b08"
 }

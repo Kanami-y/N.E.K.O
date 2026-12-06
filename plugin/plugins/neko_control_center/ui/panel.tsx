@@ -29,6 +29,18 @@ type CenterConfig = {
   pipe_timeout_seconds?: number
   probe_timeout_seconds?: number
   pipe_retry_delay_ms?: number
+  overlay_status_poll_seconds?: number
+  overlay_default_visible?: boolean
+}
+
+type OverlayState = {
+  status?: string
+  supported?: boolean
+  enabled?: boolean
+  visible?: boolean
+  component_count?: number
+  desktop_component_count?: number
+  displays?: unknown
 }
 
 type CenterState = {
@@ -36,6 +48,10 @@ type CenterState = {
   platform?: string
   transport?: string
   running?: boolean
+  protocol?: string | null
+  protocol_version?: number | null
+  overlay_status?: string
+  overlay?: OverlayState
   managed?: {
     managed?: boolean
     pid?: number | null
@@ -47,6 +63,8 @@ type CenterState = {
     available?: boolean
     pipe_name?: string | null
     version?: string | number | null
+    protocol?: string | null
+    protocol_version?: number | null
     native_process_id?: number | null
     module_ready?: boolean | null
     data_directory?: string | null
@@ -75,6 +93,8 @@ const defaultConfigForm = {
   pipe_timeout_seconds: "1",
   probe_timeout_seconds: "4",
   pipe_retry_delay_ms: "120",
+  overlay_status_poll_seconds: "0",
+  overlay_default_visible: true,
 }
 
 type ConfigFormValues = typeof defaultConfigForm
@@ -102,6 +122,7 @@ function errorMessage(err: unknown, t: (key: string) => string): string {
     pipe_timeout: "panel.errors.pipeTimeout",
     pipe_disconnected: "panel.errors.pipeUnavailable",
     protocol_error: "panel.errors.protocolError",
+    unsupported: "panel.errors.actionUnavailable",
     command_failed: "panel.errors.commandFailed",
     config_update_failed: "panel.errors.configUpdateFailed",
     open_directory_failed: "panel.errors.openDirectoryFailed",
@@ -112,13 +133,33 @@ function errorMessage(err: unknown, t: (key: string) => string): string {
   return t(known[raw] || "panel.errors.unknown")
 }
 
+function formatDisplays(displays: unknown): string {
+  if (!Array.isArray(displays)) return "-"
+  const labels = displays.map((display) => {
+    if (typeof display === "string") return display
+    if (!display || typeof display !== "object") return ""
+    const value = display as Record<string, unknown>
+    const name = value.label ?? value.name ?? value.id
+    const size = value.width && value.height ? `${String(value.width)}x${String(value.height)}` : ""
+    return [name, size].filter(Boolean).join(" ")
+  }).filter(Boolean)
+  return labels.length > 0 ? labels.join(", ") : "-"
+}
+
 export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterState>) {
   const { state, actions, t } = props
   const safeState = state || {}
   const config = safeState.config || {}
   const native = safeState.native || {}
+  const overlay = safeState.overlay || {}
   const capabilities = safeState.capabilities || {}
   const isWindows = safeState.platform === "windows"
+  const isLegacy = safeState.protocol === "legacy-windows-v1"
+  const isTauri = safeState.protocol === "tauri-v1"
+  const overlayStatus = overlay.status || safeState.overlay_status || "unsupported"
+  const overlayStatusKey = ["disabled", "hidden", "visible", "unsupported", "error"].includes(overlayStatus)
+    ? overlayStatus
+    : "unsupported"
   const logs = Array.isArray(safeState.logs) ? safeState.logs : []
   const toast = useToast()
   const confirm = useConfirm()
@@ -139,6 +180,8 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
       pipe_timeout_seconds: String(config.pipe_timeout_seconds ?? 1),
       probe_timeout_seconds: String(config.probe_timeout_seconds ?? 4),
       pipe_retry_delay_ms: String(config.pipe_retry_delay_ms ?? 120),
+      overlay_status_poll_seconds: String(config.overlay_status_poll_seconds ?? 0),
+      overlay_default_visible: config.overlay_default_visible ?? true,
     })
   }, [
     config.executable_path,
@@ -148,9 +191,20 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
     config.pipe_timeout_seconds,
     config.probe_timeout_seconds,
     config.pipe_retry_delay_ms,
+    config.overlay_status_poll_seconds,
+    config.overlay_default_visible,
   ])
 
-  async function runAction(actionId: string, confirmFirst = false) {
+  const overlayPollSeconds = Number(config.overlay_status_poll_seconds ?? 0)
+  useEffect(() => {
+    if (!safeState.running || !Number.isFinite(overlayPollSeconds) || overlayPollSeconds <= 0) return
+    const timer = setInterval(() => {
+      void props.api.refresh().catch(() => undefined)
+    }, overlayPollSeconds * 1000)
+    return () => clearInterval(timer)
+  }, [overlayPollSeconds, safeState.running, props.api.refresh])
+
+  async function runAction(actionId: string, confirmFirst = false, payload: Record<string, unknown> = {}) {
     const action = actionById(actions || [], actionId)
     if (!action) {
       toast.error(t("panel.errors.actionUnavailable"))
@@ -168,7 +222,7 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
     }
     setBusy(actionId)
     try {
-      unwrapActionResult(await props.api.call(actionId, {}))
+      unwrapActionResult(await props.api.call(actionId, payload))
       await props.api.refresh()
       toast.success(t("panel.messages.done"))
     } catch (err) {
@@ -186,10 +240,12 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
     const pipeTimeout = Number(configForm.values.pipe_timeout_seconds)
     const probeTimeout = Number(configForm.values.probe_timeout_seconds)
     const retryDelay = Number(configForm.values.pipe_retry_delay_ms)
+    const overlayPollSeconds = Number(configForm.values.overlay_status_poll_seconds)
     if (
       !Number.isFinite(pipeTimeout) || pipeTimeout < 0.1 || pipeTimeout > 4 ||
       !Number.isFinite(probeTimeout) || probeTimeout < 0.5 || probeTimeout > 8 ||
-      !Number.isInteger(retryDelay) || retryDelay < 0 || retryDelay > 2000
+      !Number.isInteger(retryDelay) || retryDelay < 0 || retryDelay > 2000 ||
+      !Number.isFinite(overlayPollSeconds) || overlayPollSeconds < 0 || overlayPollSeconds > 60
     ) {
       toast.error(t("panel.errors.invalidConfig"))
       return
@@ -204,6 +260,8 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
         pipe_timeout_seconds: pipeTimeout,
         probe_timeout_seconds: probeTimeout,
         pipe_retry_delay_ms: retryDelay,
+        overlay_status_poll_seconds: overlayPollSeconds,
+        overlay_default_visible: !!configForm.values.overlay_default_visible,
       }))
       await props.api.refresh()
       toast.success(t("panel.messages.configSaved"))
@@ -247,10 +305,47 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
         />
         <StatCard
           label={t("panel.stats.modules")}
-          value={isWindows ? <StatusBadge tone={native.module_ready ? "success" : "warning"} label={native.module_ready ? t("panel.common.ready") : t("panel.common.notReady")} /> : <StatusBadge tone="neutral" label={t("panel.common.notApplicable")} />}
+          value={isLegacy ? <StatusBadge tone={native.module_ready ? "success" : "warning"} label={native.module_ready ? t("panel.common.ready") : t("panel.common.notReady")} /> : <StatusBadge tone="neutral" label={t("panel.common.notApplicable")} />}
         />
         <StatCard label={t("panel.stats.nativePid")} value={native.native_process_id ?? "-"} />
       </Grid>
+
+      <Card title={t("panel.overlay.title")}>
+        <Stack>
+          <StatusBadge
+            tone={overlayStatusKey === "visible" ? "success" : overlayStatusKey === "error" || overlayStatusKey === "hidden" ? "warning" : "neutral"}
+            label={t(`panel.overlay.status.${overlayStatusKey}`)}
+          />
+          <Text>{t("panel.overlay.note")}</Text>
+          <Text>{t("panel.overlay.visibility")}: {overlay.visible === true ? t("panel.overlay.status.visible") : overlay.visible === false ? t("panel.overlay.status.hidden") : t("panel.common.unknown")}</Text>
+          <Text>{t("panel.overlay.componentCount")}: {overlay.component_count ?? "-"}</Text>
+          <Text>{t("panel.overlay.desktopComponentCount")}: {overlay.desktop_component_count ?? "-"}</Text>
+          <Text>{t("panel.overlay.displays")}: {formatDisplays(overlay.displays)}</Text>
+          <Grid cols={2}>
+            <Button
+              tone={config.overlay_default_visible === false ? "primary" : "secondary"}
+              disabled={!!busy || !isTauri || !capabilities.overlay_visibility}
+              onClick={() => runAction("set_overlay_visible", false, { visible: true })}
+            >
+              {t("panel.overlay.show")}
+            </Button>
+            <Button
+              tone={config.overlay_default_visible !== false ? "primary" : "secondary"}
+              disabled={!!busy || !isTauri || !capabilities.overlay_visibility}
+              onClick={() => runAction("set_overlay_visible", false, { visible: false })}
+            >
+              {t("panel.overlay.hide")}
+            </Button>
+            <Button disabled={!!busy || !isTauri || !capabilities.open_overlay_settings} onClick={() => runAction("open_overlay_settings")}>
+              {t("panel.overlay.settings")}
+            </Button>
+            <Button disabled={!!busy || !isTauri || !capabilities.test_notification} onClick={() => runAction("test_notification")}>
+              {t("panel.overlay.testNotification")}
+            </Button>
+          </Grid>
+          {!isTauri ? <Tip>{t("panel.overlay.legacyNotice")}</Tip> : null}
+        </Stack>
+      </Card>
 
       <Card title={t("panel.controls.title")}>
         <Stack>
@@ -280,13 +375,14 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
             <Text>{t("panel.details.executable")}: {safeState.executable || "-"}</Text>
             <Text>{t("panel.details.directory")}: {safeState.install_directory || "-"}</Text>
             <Text>{t("panel.details.dataDirectory")}: {native.data_directory || "-"}</Text>
-            <Text>{t("panel.details.protocol")}: {native.version ?? "-"}</Text>
+            <Text>{t("panel.details.appVersion")}: {native.version ?? "-"}</Text>
+            <Text>{t("panel.details.protocol")}: {native.protocol ?? "-"}{native.protocol_version ? ` (v${native.protocol_version})` : ""}</Text>
             <Text>{t("panel.details.pipe")}: {native.pipe_name || "-"}</Text>
             <Text>{t("panel.details.platform")}: {safeState.platform || "-"}</Text>
             <Text>{t("panel.details.transport")}: {safeState.transport || "-"}</Text>
             <Text>{t("panel.details.probedAt")}: {native.probed_at || "-"}</Text>
             <Text>{t("panel.details.managedPid")}: {safeState.managed?.pid ?? "-"}</Text>
-            <Text>{t("panel.details.moduleErrors")}: {isWindows ? moduleErrorCount : t("panel.common.notApplicable")}</Text>
+            <Text>{t("panel.details.moduleErrors")}: {isLegacy ? moduleErrorCount : t("panel.common.notApplicable")}</Text>
           </Stack>
         </Card>
 
@@ -295,7 +391,11 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
             <Text>{t("panel.capabilities.nativeState")}: {capabilities.native_state ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
             <Text>{t("panel.capabilities.moduleRefresh")}: {capabilities.module_refresh ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
             <Text>{t("panel.capabilities.checkUpdate")}: {capabilities.check_update ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
-            <Text>{t("panel.capabilities.windowsModules")}: {isWindows ? t("panel.common.supported") : t("panel.common.notApplicable")}</Text>
+            <Text>{t("panel.capabilities.windowsModules")}: {capabilities.windows_modules ? t("panel.common.supported") : t("panel.common.notApplicable")}</Text>
+            <Text>{t("panel.capabilities.overlayVisibility")}: {capabilities.overlay_visibility ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
+            <Text>{t("panel.capabilities.overlaySettings")}: {capabilities.open_overlay_settings ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
+            <Text>{t("panel.capabilities.testNotification")}: {capabilities.test_notification ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
+            <Text>{t("panel.capabilities.systemMetrics")}: {capabilities.system_metrics ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
             {!isWindows ? <Tip>{t("panel.capabilities.unixDegraded")}</Tip> : null}
             <Tip>{t("panel.capabilities.boundary")}</Tip>
           </Stack>
@@ -322,6 +422,11 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
           <Field label={t("panel.config.retryDelay")}>
             <Input value={configForm.values.pipe_retry_delay_ms} disabled={!!busy} onChange={(value) => configForm.setField("pipe_retry_delay_ms", value)} />
           </Field>
+          <Field label={t("panel.config.overlayPoll")} help={t("panel.config.overlayPollHelp")}>
+            <Input value={configForm.values.overlay_status_poll_seconds} disabled={!!busy} onChange={(value) => configForm.setField("overlay_status_poll_seconds", value)} />
+          </Field>
+          <Switch checked={configForm.values.overlay_default_visible} label={t("panel.config.overlayDefaultVisible")} disabled={!!busy} onChange={(value) => configForm.setField("overlay_default_visible", value)} />
+          <Tip>{t("panel.config.overlayDefaultVisibleHelp")}</Tip>
           <Switch checked={configForm.values.auto_start} label={t("panel.config.autoStart")} disabled={!!busy} onChange={(value) => configForm.setField("auto_start", value)} />
           <Tip>{t("panel.config.autoStartHelp")}</Tip>
           <Button tone="success" disabled={!!busy || !saveAction} onClick={saveConfig}>
