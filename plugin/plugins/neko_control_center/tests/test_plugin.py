@@ -19,6 +19,7 @@ PLUGIN_DIR = Path(__file__).resolve().parents[1]
 def make_plugin() -> NekoControlCenterPlugin:
     plugin = object.__new__(NekoControlCenterPlugin)
     plugin._settings = NekoControlCenterPlugin.Settings()
+    plugin._settings.pipe_name = DEFAULT_PIPE_NAMES[0]
     plugin._manager = ControlCenterManager()
     plugin._pipe = NamedPipeClient(FakeTransport({DEFAULT_PIPE_NAMES[0]: [state_response()]}))
     plugin.logger = logging.getLogger("neko-control-center-test")
@@ -44,7 +45,8 @@ async def test_status_entry_reports_attached_native_state() -> None:
 @pytest.mark.asyncio
 async def test_legacy_pipe_is_read_only_for_unverified_commands() -> None:
     plugin = make_plugin()
-    plugin._pipe = NamedPipeClient(FakeTransport({DEFAULT_PIPE_NAMES[1]: [state_response()]}))
+    plugin._settings.pipe_name = ""
+    plugin._pipe = NamedPipeClient(FakeTransport({DEFAULT_PIPE_NAMES[1]: [state_response()]}), platform_name="windows")
 
     result = await plugin.status_entry()
 
@@ -131,3 +133,33 @@ def test_hosted_panel_uses_full_api_call_spelling() -> None:
     assert "props.api.refresh(" in source
     assert not re.search(r"(?<!props\.)\bapi\.call\(", source)
     assert "useConfirm" in source
+
+
+@pytest.mark.asyncio
+async def test_unix_status_does_not_fabricate_windows_module_state(monkeypatch) -> None:
+    plugin = make_plugin()
+    monkeypatch.setattr("plugin.plugins.neko_control_center.current_platform", lambda: "linux")
+    response = state_response()
+    response.pop("moduleReady")
+    response.pop("moduleErrors")
+    socket_path = "/run/user/1000/neko-control-center.sock"
+    plugin._pipe = NamedPipeClient(FakeTransport({socket_path: [response]}))
+    plugin._settings.pipe_name = socket_path
+
+    result = await plugin.status_entry()
+
+    state = result.value
+    assert state["platform"] == "linux"
+    assert state["transport"] == "unix_socket"
+    assert state["native"]["module_ready"] is None
+    assert state["native"]["module_errors"] == {}
+    assert state["capabilities"]["windows_modules"] is False
+    assert state["capabilities"]["windows_software_update"] is False
+
+
+def test_all_locales_have_matching_keys() -> None:
+    locales = [
+        json.loads((PLUGIN_DIR / "locales" / name).read_text(encoding="utf-8"))
+        for name in ("zh-CN.json", "en.json", "zh-TW.json")
+    ]
+    assert set(locales[0]) == set(locales[1]) == set(locales[2])

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
+import sys
 import threading
 from collections import deque
 from dataclasses import dataclass
@@ -51,21 +52,78 @@ class ManagerStatus:
         }
 
 
-def _expand_path(value: str) -> Path:
-    return Path(os.path.expandvars(os.path.expanduser(value.strip())))
+def current_platform() -> str:
+    return "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
 
 
-def default_executable(*, env: dict[str, str] | None = None, windows: bool | None = None) -> Path | None:
-    """Return the per-user installed executable path without embedding a user name."""
+def _environment_path(value: str, environment: dict[str, str]) -> Path:
+    """Expand a discovery path using only the supplied environment."""
+
+    expanded = value.strip()
+    if expanded.startswith("~"):
+        home = environment.get("HOME", "").strip()
+        if not home:
+            raise ValueError("home unavailable")
+        expanded = home + expanded[1:]
+    for key, item in environment.items():
+        expanded = expanded.replace("${" + key + "}", item).replace("$" + key, item)
+    return Path(expanded)
+
+
+def default_candidates(*, env: dict[str, str] | None = None, platform_name: str | None = None) -> tuple[Path, ...]:
+    """Return supported discovery locations; never scan arbitrary directories."""
 
     environment = os.environ if env is None else env
-    is_windows = os.name == "nt" if windows is None else windows
-    if not is_windows:
-        return None
-    local_app_data = environment.get("LOCALAPPDATA", "").strip()
-    if not local_app_data:
-        return None
-    return _expand_path(local_app_data) / "Programs" / "NekoControlCenter" / "NekoControlCenter.exe"
+    name = current_platform() if platform_name is None else platform_name
+    if name == "windows":
+        local_app_data = environment.get("LOCALAPPDATA", "").strip()
+        if not local_app_data:
+            return ()
+        return (
+            _environment_path(local_app_data, environment) / "Programs" / "NekoControlCenter" / "NekoControlCenter.exe",
+        )
+    home_value = environment.get("HOME", "").strip()
+    if not home_value:
+        return ()
+    home = _environment_path(home_value, environment)
+    data_home = _environment_path(environment.get("XDG_DATA_HOME", str(home / ".local" / "share")), environment)
+    if name == "macos":
+        executable = "Contents/MacOS/NekoControlCenter"
+        return (
+            Path("/Applications/NekoControlCenter.app") / executable,
+            home / "Applications" / "NekoControlCenter.app" / executable,
+            home / "Applications" / "NekoControlCenter" / "NekoControlCenter",
+            home / "Desktop" / "NekoControlCenter.app" / executable,
+            home / "Downloads" / "NekoControlCenter.app" / executable,
+            data_home / "NekoControlCenter" / "NekoControlCenter.app" / executable,
+            Path.cwd() / "NekoControlCenter.app" / executable,
+        )
+    return (
+        Path("/usr/bin/neko-control-center"),
+        Path("/opt/NekoControlCenter/neko-control-center"),
+        Path("/opt/NekoControlCenter/NekoControlCenter"),
+        Path("/opt/neko-control-center/neko-control-center"),
+        home / ".local" / "bin" / "neko-control-center",
+        home / "Applications" / "NekoControlCenter.AppImage",
+        data_home / "NekoControlCenter" / "NekoControlCenter.AppImage",
+        data_home / "NekoControlCenter" / "neko-control-center",
+        home / "NekoControlCenter" / "NekoControlCenter.AppImage",
+        Path.cwd() / "NekoControlCenter.AppImage",
+        Path.cwd() / "neko-control-center",
+    )
+
+
+def default_executable(
+    *, env: dict[str, str] | None = None, windows: bool | None = None, platform_name: str | None = None
+) -> Path | None:
+    """Return the first installed real executable for the current platform."""
+
+    if windows is not None:
+        platform_name = "windows" if windows else "linux"
+    for candidate in default_candidates(env=env, platform_name=platform_name):
+        if "\x00" not in str(candidate) and candidate.is_file():
+            return candidate
+    return None
 
 
 def resolve_executable(
@@ -73,25 +131,40 @@ def resolve_executable(
     *,
     env: dict[str, str] | None = None,
     windows: bool | None = None,
+    platform_name: str | None = None,
 ) -> ResolvedExecutable:
     """Resolve explicit portable/development paths before the installed default."""
 
     if config.executable_path.strip():
-        path = _expand_path(config.executable_path)
-        if not path.is_file():
-            raise ExecutableNotFoundError(str(path))
+        display = config.executable_path.strip()
+        path = _configured_path(display, env)
+        if path is None:
+            raise ExecutableNotFoundError(display)
         return ResolvedExecutable(path, "configured")
     if config.development_executable_path.strip():
-        path = _expand_path(config.development_executable_path)
-        if not path.name:
-            raise ExecutableNotFoundError(str(path))
-        if not path.is_file():
-            raise ExecutableNotFoundError(str(path))
+        display = config.development_executable_path.strip()
+        path = _configured_path(display, env)
+        if path is None:
+            raise ExecutableNotFoundError(display)
         return ResolvedExecutable(path, "development")
-    path = default_executable(env=env, windows=windows)
-    if path is not None and path.is_file():
+    path = default_executable(env=env, windows=windows, platform_name=platform_name)
+    if path is not None:
         return ResolvedExecutable(path, "installed")
     raise ExecutableNotFoundError(str(path) if path is not None else None)
+
+
+def _configured_path(value: str, env: dict[str, str] | None) -> Path | None:
+    if not value.strip() or "\x00" in value:
+        return None
+    try:
+        path = _environment_path(value, os.environ if env is None else env)
+        if path.suffix.lower() == ".app":
+            path = path / "Contents" / "MacOS" / "NekoControlCenter"
+        if path.name and path.is_file():
+            return path
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return None
 
 
 def _utc_now() -> str:

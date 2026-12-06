@@ -35,6 +35,7 @@ _EXPECTED = {
     "mcp_adapter": {_NET: ("require", False), _SPAWN: ("require", False), _ENV: ("require", False)},
     "memo_reminder": {_PUSH: ("require", False)},
     "neko_control_center": {
+        _NET: ("require", False),
         _SPAWN: ("require", False),
         _ENV: ("require", False),
         _FS_READ: ("require", False),
