@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from plugin.plugins.neko_control_center import manager as manager_module
 from plugin.plugins.neko_control_center.manager import (
+    DEFAULT_PRODUCT_NAME,
     ControlCenterConfig,
     ControlCenterManager,
     ExecutableNotFoundError,
@@ -13,6 +14,10 @@ from plugin.plugins.neko_control_center.manager import (
     default_executable,
     resolve_executable,
 )
+
+
+def test_default_product_name_uses_complete_brand() -> None:
+    assert DEFAULT_PRODUCT_NAME == "灵犀计划•部分•灵动岛N.E.K.O 控制中心"
 
 
 class FakePopen:
@@ -53,6 +58,7 @@ async def test_start_uses_detached_popen_with_exe_directory(tmp_path: Path, monk
     status = await manager.start(ControlCenterConfig(executable_path=str(exe)))
 
     assert status.managed is True
+    assert status.launched is True
     assert status.pid == 4242
     assert status.executable == str(exe)
     assert calls[0].args == [str(exe)]
@@ -66,6 +72,9 @@ async def test_start_uses_detached_popen_with_exe_directory(tmp_path: Path, monk
         assert calls[0].kwargs["creationflags"] != 0
     else:
         assert calls[0].kwargs["start_new_session"] is True
+    repeated = await manager.start(ControlCenterConfig(executable_path=str(exe)))
+    assert repeated.managed is True
+    assert repeated.launched is False
 
 
 @pytest.mark.asyncio
@@ -140,6 +149,31 @@ def test_development_path_is_used_when_primary_is_empty(tmp_path: Path) -> None:
 def test_development_path_rejects_current_directory() -> None:
     with pytest.raises(ExecutableNotFoundError):
         resolve_executable(ControlCenterConfig(development_executable_path="."), windows=False)
+
+
+def test_linux_discovers_tauri_deb_binary_name(tmp_path: Path) -> None:
+    binary = tmp_path / ".local" / "bin" / "neko-control-center-app"
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"fake")
+    resolved = resolve_executable(
+        ControlCenterConfig(),
+        env={"HOME": str(tmp_path), "XDG_DATA_HOME": str(tmp_path / "data")},
+        windows=False,
+    )
+    assert resolved.path == binary
+    assert resolved.source == "installed"
+
+
+def test_bundled_runtime_is_preferred_over_installed_default(tmp_path: Path) -> None:
+    bundled = tmp_path / "runtime" / "windows" / "NekoControlCenter.exe"
+    bundled.parent.mkdir(parents=True)
+    bundled.write_bytes(b"fake")
+    resolved = resolve_executable(
+        ControlCenterConfig(bundled_executable_path=str(bundled)),
+        windows=False,
+    )
+    assert resolved.path == bundled
+    assert resolved.source == "bundled"
 
 
 @pytest.mark.parametrize("empty", ["", "   ", ".", "bad\x00path"])

@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+DEFAULT_PRODUCT_NAME = "灵犀计划•部分•灵动岛N.E.K.O 控制中心"
+
 
 class ExecutableNotFoundError(RuntimeError):
     """Raised when no configured or default control-center executable exists."""
@@ -26,6 +28,7 @@ class ExecutableNotFoundError(RuntimeError):
 class ControlCenterConfig:
     executable_path: str = ""
     development_executable_path: str = ""
+    bundled_executable_path: str = ""
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,7 @@ class ManagerStatus:
     executable: str | None
     source: str | None
     launched_at: str | None
+    launched: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -49,6 +53,7 @@ class ManagerStatus:
             "executable": self.executable,
             "source": self.source,
             "launched_at": self.launched_at,
+            "launched": self.launched,
         }
 
 
@@ -100,16 +105,26 @@ def default_candidates(*, env: dict[str, str] | None = None, platform_name: str 
         )
     return (
         Path("/usr/bin/neko-control-center"),
+        Path("/usr/bin/neko-control-center-app"),
         Path("/opt/NekoControlCenter/neko-control-center"),
+        Path("/opt/NekoControlCenter/neko-control-center-app"),
         Path("/opt/NekoControlCenter/NekoControlCenter"),
         Path("/opt/neko-control-center/neko-control-center"),
+        Path("/opt/neko-control-center/neko-control-center-app"),
         home / ".local" / "bin" / "neko-control-center",
+        home / ".local" / "bin" / "neko-control-center-app",
         home / "Applications" / "NekoControlCenter.AppImage",
+        home / "Applications" / "neko-control-center-app.AppImage",
         data_home / "NekoControlCenter" / "NekoControlCenter.AppImage",
+        data_home / "NekoControlCenter" / "neko-control-center-app.AppImage",
         data_home / "NekoControlCenter" / "neko-control-center",
+        data_home / "NekoControlCenter" / "neko-control-center-app",
         home / "NekoControlCenter" / "NekoControlCenter.AppImage",
+        home / "NekoControlCenter" / "neko-control-center-app.AppImage",
         Path.cwd() / "NekoControlCenter.AppImage",
+        Path.cwd() / "neko-control-center-app.AppImage",
         Path.cwd() / "neko-control-center",
+        Path.cwd() / "neko-control-center-app",
     )
 
 
@@ -147,6 +162,12 @@ def resolve_executable(
         if path is None:
             raise ExecutableNotFoundError(display)
         return ResolvedExecutable(path, "development")
+    if config.bundled_executable_path.strip():
+        display = config.bundled_executable_path.strip()
+        path = _configured_path(display, env)
+        if path is None:
+            raise ExecutableNotFoundError(display)
+        return ResolvedExecutable(path, "bundled")
     path = default_executable(env=env, windows=windows, platform_name=platform_name)
     if path is not None:
         return ResolvedExecutable(path, "installed")
@@ -241,7 +262,14 @@ class ControlCenterManager:
             self._source = resolved.source
             self._launched_at = _utc_now()
             self._event("info", "center_launch_requested")
-            return self.status()
+            return ManagerStatus(
+                managed=True,
+                pid=process.pid,
+                executable=str(resolved.path),
+                source=resolved.source,
+                launched_at=self._launched_at,
+                launched=True,
+            )
         except Exception:
             self._event("error", "center_launch_failed")
             raise
