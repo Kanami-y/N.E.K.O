@@ -25,6 +25,8 @@ python3 scripts/build_self_contained.py \
 
 自包含包把运行库放在 `runtime/windows/`，插件启动时优先使用内置 `NekoControlCenter.exe`，找不到后才回退到用户配置路径或系统安装路径。该包体积较大且不符合插件市场二进制限制，只用于离线/内部分发。
 
+脚本排除可再生成的 `Assets/ShaderCache/`，并把运行库相对路径限制在 140 字符以内，避免 Windows 未开启长路径支持时触发 `MAX_PATH` 安装失败。目标 N.E.K.O 已内置同 ID 插件时，应使用独立 ID 的自包含包，避免被内置插件覆盖策略拒绝。
+
 ## 模块划分
 
 ```text

@@ -50,7 +50,15 @@ def main() -> None:
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
 
-    prefix = "payload/plugins/neko_control_center/runtime/windows/"
+    with zipfile.ZipFile(args.package) as package:
+        plugin_roots = sorted({
+            name.split("/")[2]
+            for name in package.namelist()
+            if name.startswith("payload/plugins/") and len(name.split("/")) > 2
+        })
+    if len(plugin_roots) != 1:
+        raise SystemExit(f"expected exactly one plugin directory, found {plugin_roots}")
+    prefix = f"payload/plugins/{plugin_roots[0]}/runtime/windows/"
     payload_entries: list[tuple[str, bytes]] = []
 
     def add_payload(name: str, data: bytes) -> None:
@@ -62,9 +70,16 @@ def main() -> None:
         payload_entries.append((canonical, data))
 
     with zipfile.ZipFile(args.package) as package, zipfile.ZipFile(args.portable_zip) as runtime:
-        runtime_names = [name for name in runtime.namelist() if not name.endswith("/")]
+        runtime_names = [
+            name
+            for name in runtime.namelist()
+            if not name.endswith("/") and "/Assets/ShaderCache/" not in f"/{name}"
+        ]
         if not runtime_names:
             raise SystemExit("portable runtime is empty")
+        longest = max(runtime_names, key=len)
+        if len(longest) > 140:
+            raise SystemExit(f"runtime path is too long for Windows MAX_PATH: {longest}")
         roots = {name.split("/", 1)[0] for name in runtime_names}
         archive_root = next(iter(roots)) + "/" if len(roots) == 1 else ""
         metadata_name = "metadata.toml"

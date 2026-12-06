@@ -34,6 +34,8 @@ The `processId` returned by the native pipe belongs to the native background pro
 
 使用 `scripts/build_self_contained.py` 把 Windows 便携包注入 `.neko-plugin` 的 `runtime/windows/`。插件会优先启动内置 exe，无需单独安装控制中心。该包只用于离线或内部分发，体积较大且不满足插件市场二进制限制。
 
+脚本会排除可再生成的 `Assets/ShaderCache/`，避免 Windows 未开启长路径支持时安装失败。如果目标 N.E.K.O 已内置 `neko_control_center`，同 ID 包会被视为内置插件覆盖并拒绝导入；请使用交付的 `neko_control_center_runtime-self-contained.neko-plugin`（独立 ID），或停用内置插件后再导入同 ID 包。
+
 ```toml
 [neko_control_center]
 executable_path = "D:\\Apps\\NekoControlCenter\\NekoControlCenter.exe"
