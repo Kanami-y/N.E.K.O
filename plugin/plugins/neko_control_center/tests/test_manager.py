@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from plugin.plugins.neko_control_center import manager as manager_module
 from plugin.plugins.neko_control_center.manager import (
+    DEFAULT_PRODUCT_NAME,
     ControlCenterConfig,
     ControlCenterManager,
     ExecutableNotFoundError,
@@ -13,6 +14,10 @@ from plugin.plugins.neko_control_center.manager import (
     default_executable,
     resolve_executable,
 )
+
+
+def test_default_product_name_uses_complete_brand() -> None:
+    assert DEFAULT_PRODUCT_NAME == "灵犀计划•部分•灵动岛N.E.K.O 控制中心"
 
 
 class FakePopen:

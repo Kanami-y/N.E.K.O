@@ -39,7 +39,7 @@ async def test_status_entry_reports_attached_native_state() -> None:
     assert state["native"]["native_process_id"] == 1234
     assert state["native"]["version"] == "5.4.0"
     assert state["capabilities"]["module_refresh"] is True
-    assert state["supported_pipe_commands"] == ["state", "moduleRefresh", "checkUpdate"]
+    assert state["supported_pipe_commands"] == ["state", "settings", "moduleRefresh", "checkUpdate"]
 
 
 @pytest.mark.asyncio
@@ -55,7 +55,7 @@ async def test_legacy_fallback_pipe_uses_protocol_allowlist() -> None:
     assert capabilities["native_state"] is True
     assert capabilities["module_refresh"] is True
     assert capabilities["check_update"] is True
-    assert result.value["supported_pipe_commands"] == ["state", "moduleRefresh", "checkUpdate"]
+    assert result.value["supported_pipe_commands"] == ["state", "settings", "moduleRefresh", "checkUpdate"]
 
 
 @pytest.mark.asyncio
@@ -83,6 +83,10 @@ async def test_shutdown_does_not_require_a_running_center() -> None:
 @pytest.mark.asyncio
 async def test_start_center_attaches_without_relaunching(monkeypatch) -> None:
     plugin = make_plugin()
+    plugin._pipe = NamedPipeClient(
+        FakeTransport({DEFAULT_PIPE_NAMES[0]: [state_response(), {"success": True}, state_response()]}),
+        platform_name="windows",
+    )
 
     async def unexpected_start(*args, **kwargs):
         raise AssertionError("an available native center must not be relaunched")
@@ -93,6 +97,67 @@ async def test_start_center_attaches_without_relaunching(monkeypatch) -> None:
     assert result.value["mode"] == "attached"
     assert result.value["launch"] is None
     assert result.value["already_running"] is True
+    assert result.value["wake"]["ok"] is True
+    assert result.value["wake"]["command"] == "settings"
+    requests = [json.loads(line) for line in plugin._pipe._transport.writes]
+    assert requests == [
+        {"version": 1, "command": "state", "value": None},
+        {"version": 1, "command": "settings", "value": {"page": ""}},
+        {"version": 1, "command": "state", "value": None},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_start_center_wakes_tauri_without_relaunching(monkeypatch) -> None:
+    plugin, transport = make_tauri_plugin(
+        {"version": 1, "ok": True, "value": None, "error": None},
+        tauri_response(),
+    )
+
+    async def unexpected_start(*args, **kwargs):
+        raise AssertionError("an available native center must not be relaunched")
+
+    monkeypatch.setattr(plugin._manager, "start", unexpected_start)
+    result = await plugin.start_center()
+
+    assert result.is_ok()
+    assert result.value["mode"] == "attached"
+    assert result.value["launch"] is None
+    assert result.value["already_running"] is True
+    assert result.value["wake"]["ok"] is True
+    assert result.value["wake"]["command"] == "show_main_window"
+    requests = [json.loads(line) for line in transport.writes]
+    assert requests == [
+        {"version": 1, "command": "get_state", "value": None},
+        {"version": 1, "command": "show_main_window", "value": None},
+        {"version": 1, "command": "get_state", "value": None},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_start_center_refreshes_state_and_reports_wake_failure(monkeypatch) -> None:
+    plugin, transport = make_tauri_plugin(
+        {
+            "version": 1,
+            "ok": False,
+            "value": None,
+            "error": {"code": "unknown_command", "message": "missing"},
+        },
+        tauri_response(),
+    )
+
+    async def unexpected_start(*args, **kwargs):
+        raise AssertionError("an available native center must not be relaunched")
+
+    monkeypatch.setattr(plugin._manager, "start", unexpected_start)
+    result = await plugin.start_center()
+
+    assert not result.is_ok()
+    assert [json.loads(line)["command"] for line in transport.writes] == [
+        "get_state",
+        "show_main_window",
+        "get_state",
+    ]
 
 
 def test_sdk_entries_are_async() -> None:

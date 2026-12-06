@@ -1,8 +1,8 @@
-# N.E.K.O 控制中心插件
+# 灵犀计划•部分•灵动岛N.E.K.O 控制中心插件
 
-可选的 N.E.K.O 控制中心启动器、状态面板与安全 IPC 操作入口。市场包不内嵌或下载控制中心二进制；离线自包含包可携带 Windows 便携运行库。安装、模块管理和完整 UI 仍由控制中心自身提供。
+灵犀计划•部分•灵动岛N.E.K.O 控制中心（下文简称“控制中心”）的可选启动器、状态面板与安全 IPC 操作入口。市场包不内嵌或下载控制中心二进制；离线自包含包可携带 Windows 便携运行库。安装、模块管理和完整 UI 仍由控制中心自身提供。
 
-An optional launcher, status panel, and safe IPC action surface for the standalone N.E.K.O Control Center. It supports the Windows legacy protocol and the cross-platform Tauri protocol without bundling control-center binaries or reimplementing its UI.
+An optional launcher, status panel, and safe IPC action surface for the standalone 灵犀计划•部分•灵动岛N.E.K.O Control Center. It supports the Windows legacy protocol and the cross-platform Tauri protocol without bundling control-center binaries or reimplementing its UI.
 
 ## 功能边界
 
@@ -48,13 +48,22 @@ Linux/macOS 的 Tauri 构建可在 `executable_path` 中填写实际可执行文
 
 ## 首次启用
 
-1. 先安装并至少手动运行一次 N.E.K.O 控制中心，确认其自身 UI 正常。
+1. 先安装并至少手动运行一次灵犀计划•部分•灵动岛N.E.K.O 控制中心，确认其自身 UI 正常。
 2. 在 N.E.K.O 插件页启用本插件。默认不会自动启动控制中心。
-3. 打开“N.E.K.O 控制中心”面板。如果显示“未探测到实例”，点击“启动 / 唤醒控制中心”。
+3. 打开“灵犀计划•部分•灵动岛N.E.K.O 控制中心”面板。如果显示“未探测到实例”，点击“启动 / 唤醒”。
 4. 如果已经存在原生实例，插件只附着并读取状态，不会重复启动。
 5. 如需插件启动时自动拉起控制中心，再打开“自动启动”并保存；该设置对下一次插件启动生效。
 
 首次安装时不会修改 N.E.K.O host，也不会写入控制中心的数据目录。
+
+## 面板结构
+
+- **总览与状态卡**：页面标题使用完整品牌名，Hero 汇总管理模式、原生连接、协议与平台；状态卡突出模块就绪状态和原生进程 PID。
+- **灵动岛 / 浮窗状态**：集中展示可见性、组件数量、桌面组件数与显示器，并保留显示、隐藏、设置和测试通知操作。
+- **启动与维护**：集中放置“启动 / 唤醒”、重载模块、检查更新、打开安装目录和刷新状态。
+- **运行数据与 IPC 连接**：分开呈现可执行文件、安装目录、数据目录、版本，以及协议、管道或 Unix socket、传输方式和支持的命令。
+- **模块与平台能力**：按当前协议和平台展示可用能力，不把 Windows 专属能力伪造成 Unix 能力。
+- **设置**：按“安装路径”“IPC 与超时”“启动与浮窗”分组，所有字段继续通过原有 `update_config` 调用保存。
 
 ## 权限说明
 

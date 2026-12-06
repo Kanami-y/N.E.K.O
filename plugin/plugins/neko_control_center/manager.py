@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+DEFAULT_PRODUCT_NAME = "灵犀计划•部分•灵动岛N.E.K.O 控制中心"
+
 
 class ExecutableNotFoundError(RuntimeError):
     """Raised when no configured or default control-center executable exists."""

@@ -24,6 +24,7 @@ from plugin.sdk.plugin import (
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .manager import (
+    DEFAULT_PRODUCT_NAME,
     ControlCenterConfig,
     ControlCenterManager,
     ExecutableNotFoundError,
@@ -194,10 +195,10 @@ class NekoControlCenterPlugin(NekoPluginBase):
         if not native.available:
             return ()
         if native.protocol == LEGACY_PROTOCOL:
-            return ("state", "moduleRefresh", "checkUpdate")
+            return ("state", "settings", "moduleRefresh", "checkUpdate")
         if native.protocol != TAURI_PROTOCOL:
             return ()
-        commands = ["get_state", "check_updates", "test_notification", "get_system_metrics"]
+        commands = ["get_state", "show_main_window", "check_updates", "test_notification", "get_system_metrics"]
         if self._overlay_action_supported(native):
             commands.extend(("set_overlay_visible", "open_overlay_settings"))
         return tuple(commands)
@@ -282,7 +283,7 @@ class NekoControlCenterPlugin(NekoPluginBase):
             "logs": self._manager.events(),
         }
 
-    @ui.context(id="status", title=tr("panel.title", default="N.E.K.O 控制中心"))
+    @ui.context(id="status", title=tr("panel.title", default=DEFAULT_PRODUCT_NAME))
     async def get_status_ui_context(self) -> dict[str, Any]:
         return await self._build_state()
 
@@ -305,10 +306,22 @@ class NekoControlCenterPlugin(NekoPluginBase):
     async def start_center(self, **_):
         native = await self._safe_native_state()
         if native.available:
+            wake = await self._pipe.wake(self._pipe_config(), native=native)
+            native = await self._safe_native_state()
             state = await self._build_state(native)
             state["launch"] = None
             state["start_pending"] = False
             state["already_running"] = True
+            state["wake"] = {
+                "ok": wake.ok,
+                "command": wake.command,
+                "pipe_name": wake.pipe_name,
+                "attempts": wake.attempts,
+                "error": wake.error_code,
+                "protocol": wake.protocol,
+            }
+            if not wake.ok:
+                return Err(SdkError(wake.error_code or "wake_failed"))
             return Ok(state)
 
         managed = self._manager.status()

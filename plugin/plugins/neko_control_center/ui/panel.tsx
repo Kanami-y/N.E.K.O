@@ -13,6 +13,12 @@ import {
   Input,
   Switch,
   RefreshButton,
+  KeyValue,
+  Toolbar,
+  ToolbarGroup,
+  Heading,
+  FormSection,
+  FormActions,
   useForm,
   useEffect,
   useState,
@@ -282,6 +288,13 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
     : native.module_errors && typeof native.module_errors === "object"
       ? Object.keys(native.module_errors).length
       : 0
+  const nativeLabel = safeState.running ? t("panel.common.ready") : t("panel.common.unknown")
+  const protocolLabel = safeState.protocol
+    ? `${safeState.protocol}${safeState.protocol_version ? ` (v${safeState.protocol_version})` : ""}`
+    : t("panel.common.unknown")
+  const supportedCommands = Array.isArray(safeState.supported_pipe_commands)
+    ? safeState.supported_pipe_commands
+    : []
 
   return (
     <Page title={t("panel.title")} subtitle={t("panel.subtitle")}>
@@ -294,6 +307,29 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
       {safeState.start_pending ? <Alert tone="info">{t("panel.startPending")}</Alert> : null}
       {!isWindows ? <Alert tone="info">{t("panel.unixNotice")}</Alert> : null}
 
+      <Card>
+        <Stack>
+          <Heading>{t("panel.hero.title")}</Heading>
+          <Text>{t("panel.hero.description")}</Text>
+          <Toolbar>
+            <ToolbarGroup>
+              <StatusBadge
+                tone={safeState.mode === "managed" ? "primary" : safeState.running ? "success" : "warning"}
+                label={`${t("panel.stats.mode")}: ${modeLabel}`}
+              />
+              <StatusBadge
+                tone={safeState.running ? "success" : "warning"}
+                label={`${t("panel.stats.native")}: ${nativeLabel}`}
+              />
+            </ToolbarGroup>
+            <ToolbarGroup>
+              <StatusBadge tone="default" label={`${t("panel.details.protocol")}: ${protocolLabel}`} />
+              <StatusBadge tone="default" label={`${t("panel.details.platform")}: ${safeState.platform || "-"}`} />
+            </ToolbarGroup>
+          </Toolbar>
+        </Stack>
+      </Card>
+
       <Grid cols={4}>
         <StatCard
           label={t("panel.stats.mode")}
@@ -301,11 +337,11 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
         />
         <StatCard
           label={t("panel.stats.native")}
-          value={<StatusBadge tone={safeState.running ? "success" : "warning"} label={safeState.running ? t("panel.common.ready") : t("panel.common.unknown")} />}
+          value={<StatusBadge tone={safeState.running ? "success" : "warning"} label={nativeLabel} />}
         />
         <StatCard
           label={t("panel.stats.modules")}
-          value={isLegacy ? <StatusBadge tone={native.module_ready ? "success" : "warning"} label={native.module_ready ? t("panel.common.ready") : t("panel.common.notReady")} /> : <StatusBadge tone="neutral" label={t("panel.common.notApplicable")} />}
+          value={isLegacy ? <StatusBadge tone={native.module_ready ? "success" : "warning"} label={native.module_ready ? t("panel.common.ready") : t("panel.common.notReady")} /> : <StatusBadge tone="default" label={t("panel.common.notApplicable")} />}
         />
         <StatCard label={t("panel.stats.nativePid")} value={native.native_process_id ?? "-"} />
       </Grid>
@@ -313,7 +349,7 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
       <Card title={t("panel.overlay.title")}>
         <Stack>
           <StatusBadge
-            tone={overlayStatusKey === "visible" ? "success" : overlayStatusKey === "error" || overlayStatusKey === "hidden" ? "warning" : "neutral"}
+            tone={overlayStatusKey === "visible" ? "success" : overlayStatusKey === "error" || overlayStatusKey === "hidden" ? "warning" : "default"}
             label={t(`panel.overlay.status.${overlayStatusKey}`)}
           />
           <Text>{t("panel.overlay.note")}</Text>
@@ -323,14 +359,14 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
           <Text>{t("panel.overlay.displays")}: {formatDisplays(overlay.displays)}</Text>
           <Grid cols={2}>
             <Button
-              tone={config.overlay_default_visible === false ? "primary" : "secondary"}
+              tone={config.overlay_default_visible === false ? "primary" : "default"}
               disabled={!!busy || !isTauri || !capabilities.overlay_visibility}
               onClick={() => runAction("set_overlay_visible", false, { visible: true })}
             >
               {t("panel.overlay.show")}
             </Button>
             <Button
-              tone={config.overlay_default_visible !== false ? "primary" : "secondary"}
+              tone={config.overlay_default_visible !== false ? "primary" : "default"}
               disabled={!!busy || !isTauri || !capabilities.overlay_visibility}
               onClick={() => runAction("set_overlay_visible", false, { visible: false })}
             >
@@ -350,88 +386,122 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
       <Card title={t("panel.controls.title")}>
         <Stack>
           <Text>{t("panel.controls.note")}</Text>
+          <Toolbar>
+            <ToolbarGroup>
+              <Button tone="primary" disabled={!!busy || !startAction || !capabilities.open_center} onClick={() => runAction("start_center")}>
+                {t("panel.actions.start")}
+              </Button>
+              <Button disabled={!!busy || !reloadAction || !capabilities.module_refresh} onClick={() => runAction("reload_modules", true)}>
+                {t("panel.actions.reloadModules")}
+              </Button>
+            </ToolbarGroup>
+            <ToolbarGroup>
+              <Button disabled={!!busy || !updateAction || !capabilities.check_update} onClick={() => runAction("check_updates")}>
+                {t("panel.actions.checkUpdates")}
+              </Button>
+              <Button disabled={!!busy || !directoryAction || !capabilities.open_install_directory} onClick={() => runAction("open_install_directory")}>
+                {t("panel.actions.openDirectory")}
+              </Button>
+              <RefreshButton label={t("panel.actions.refresh")} />
+            </ToolbarGroup>
+          </Toolbar>
           <Text>{t("panel.controls.nativePidNote")}</Text>
-          <Grid cols={2}>
-            <Button tone="primary" disabled={!!busy || !startAction || !capabilities.open_center} onClick={() => runAction("start_center")}>
-              {t("panel.actions.start")}
-            </Button>
-            <Button disabled={!!busy || !reloadAction || !capabilities.module_refresh} onClick={() => runAction("reload_modules", true)}>
-              {t("panel.actions.reloadModules")}
-            </Button>
-            <Button disabled={!!busy || !updateAction || !capabilities.check_update} onClick={() => runAction("check_updates")}>
-              {t("panel.actions.checkUpdates")}
-            </Button>
-            <Button disabled={!!busy || !directoryAction || !capabilities.open_install_directory} onClick={() => runAction("open_install_directory")}>
-              {t("panel.actions.openDirectory")}
-            </Button>
-          </Grid>
-          <RefreshButton />
         </Stack>
       </Card>
 
       <Grid cols={2}>
         <Card title={t("panel.details.title")}>
-          <Stack>
-            <Text>{t("panel.details.executable")}: {safeState.executable || "-"}</Text>
-            <Text>{t("panel.details.directory")}: {safeState.install_directory || "-"}</Text>
-            <Text>{t("panel.details.dataDirectory")}: {native.data_directory || "-"}</Text>
-            <Text>{t("panel.details.appVersion")}: {native.version ?? "-"}</Text>
-            <Text>{t("panel.details.protocol")}: {native.protocol ?? "-"}{native.protocol_version ? ` (v${native.protocol_version})` : ""}</Text>
-            <Text>{t("panel.details.pipe")}: {native.pipe_name || "-"}</Text>
-            <Text>{t("panel.details.platform")}: {safeState.platform || "-"}</Text>
-            <Text>{t("panel.details.transport")}: {safeState.transport || "-"}</Text>
-            <Text>{t("panel.details.probedAt")}: {native.probed_at || "-"}</Text>
-            <Text>{t("panel.details.managedPid")}: {safeState.managed?.pid ?? "-"}</Text>
-            <Text>{t("panel.details.moduleErrors")}: {isLegacy ? moduleErrorCount : t("panel.common.notApplicable")}</Text>
-          </Stack>
+          <KeyValue
+            items={[
+              { key: "executable", label: t("panel.details.executable"), value: safeState.executable || "-" },
+              { key: "directory", label: t("panel.details.directory"), value: safeState.install_directory || "-" },
+              { key: "dataDirectory", label: t("panel.details.dataDirectory"), value: native.data_directory || "-" },
+              { key: "appVersion", label: t("panel.details.appVersion"), value: native.version ?? "-" },
+              { key: "platform", label: t("panel.details.platform"), value: safeState.platform || "-" },
+              { key: "probedAt", label: t("panel.details.probedAt"), value: native.probed_at || "-" },
+            ]}
+          />
         </Card>
 
-        <Card title={t("panel.capabilities.title")}>
+        <Card title={t("panel.ipc.title")}>
           <Stack>
-            <Text>{t("panel.capabilities.nativeState")}: {capabilities.native_state ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
-            <Text>{t("panel.capabilities.moduleRefresh")}: {capabilities.module_refresh ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
-            <Text>{t("panel.capabilities.checkUpdate")}: {capabilities.check_update ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
-            <Text>{t("panel.capabilities.windowsModules")}: {capabilities.windows_modules ? t("panel.common.supported") : t("panel.common.notApplicable")}</Text>
-            <Text>{t("panel.capabilities.overlayVisibility")}: {capabilities.overlay_visibility ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
-            <Text>{t("panel.capabilities.overlaySettings")}: {capabilities.open_overlay_settings ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
-            <Text>{t("panel.capabilities.testNotification")}: {capabilities.test_notification ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
-            <Text>{t("panel.capabilities.systemMetrics")}: {capabilities.system_metrics ? t("panel.common.supported") : t("panel.common.unavailable")}</Text>
-            {!isWindows ? <Tip>{t("panel.capabilities.unixDegraded")}</Tip> : null}
+            <KeyValue
+              items={[
+                { key: "protocol", label: t("panel.details.protocol"), value: protocolLabel },
+                { key: "pipe", label: isWindows ? t("panel.config.pipe") : t("panel.config.socket"), value: native.pipe_name || "-" },
+                { key: "transport", label: t("panel.details.transport"), value: safeState.transport || "-" },
+                { key: "managedPid", label: t("panel.details.managedPid"), value: safeState.managed?.pid ?? "-" },
+                { key: "moduleErrors", label: t("panel.details.moduleErrors"), value: isLegacy ? moduleErrorCount : t("panel.common.notApplicable") },
+                { key: "supportedCommands", label: t("panel.ipc.supportedCommands"), value: supportedCommands.length > 0 ? supportedCommands.join(", ") : "-" },
+              ]}
+            />
             <Tip>{t("panel.capabilities.boundary")}</Tip>
           </Stack>
         </Card>
       </Grid>
 
+      <Card title={t("panel.capabilities.title")}>
+        <Stack>
+          <KeyValue
+            items={[
+              { key: "nativeState", label: t("panel.capabilities.nativeState"), value: capabilities.native_state ? t("panel.common.supported") : t("panel.common.unavailable") },
+              { key: "moduleRefresh", label: t("panel.capabilities.moduleRefresh"), value: capabilities.module_refresh ? t("panel.common.supported") : t("panel.common.unavailable") },
+              { key: "checkUpdate", label: t("panel.capabilities.checkUpdate"), value: capabilities.check_update ? t("panel.common.supported") : t("panel.common.unavailable") },
+              { key: "windowsModules", label: t("panel.capabilities.windowsModules"), value: capabilities.windows_modules ? t("panel.common.supported") : t("panel.common.notApplicable") },
+              { key: "overlayVisibility", label: t("panel.capabilities.overlayVisibility"), value: capabilities.overlay_visibility ? t("panel.common.supported") : t("panel.common.unavailable") },
+              { key: "overlaySettings", label: t("panel.capabilities.overlaySettings"), value: capabilities.open_overlay_settings ? t("panel.common.supported") : t("panel.common.unavailable") },
+              { key: "testNotification", label: t("panel.capabilities.testNotification"), value: capabilities.test_notification ? t("panel.common.supported") : t("panel.common.unavailable") },
+              { key: "systemMetrics", label: t("panel.capabilities.systemMetrics"), value: capabilities.system_metrics ? t("panel.common.supported") : t("panel.common.unavailable") },
+            ]}
+          />
+          {!isWindows ? <Tip>{t("panel.capabilities.unixDegraded")}</Tip> : null}
+        </Stack>
+      </Card>
+
       <Card title={t("panel.config.title")}>
         <Stack>
-          <Field label={t("panel.config.executable")} help={t("panel.config.executableHelp")}>
-            <Input value={configForm.values.executable_path} disabled={!!busy} onChange={(value) => configForm.setField("executable_path", value)} />
-          </Field>
-          <Field label={t("panel.config.development")} help={t("panel.config.developmentHelp")}>
-            <Input value={configForm.values.development_executable_path} disabled={!!busy} onChange={(value) => configForm.setField("development_executable_path", value)} />
-          </Field>
-          <Field label={isWindows ? t("panel.config.pipe") : t("panel.config.socket")} help={isWindows ? t("panel.config.pipeHelp") : t("panel.config.socketHelp")}>
-            <Input value={configForm.values.pipe_name} disabled={!!busy} onChange={(value) => configForm.setField("pipe_name", value)} />
-          </Field>
-          <Field label={t("panel.config.pipeTimeout")}>
-            <Input value={configForm.values.pipe_timeout_seconds} disabled={!!busy} onChange={(value) => configForm.setField("pipe_timeout_seconds", value)} />
-          </Field>
-          <Field label={t("panel.config.probeTimeout")}>
-            <Input value={configForm.values.probe_timeout_seconds} disabled={!!busy} onChange={(value) => configForm.setField("probe_timeout_seconds", value)} />
-          </Field>
-          <Field label={t("panel.config.retryDelay")}>
-            <Input value={configForm.values.pipe_retry_delay_ms} disabled={!!busy} onChange={(value) => configForm.setField("pipe_retry_delay_ms", value)} />
-          </Field>
-          <Field label={t("panel.config.overlayPoll")} help={t("panel.config.overlayPollHelp")}>
-            <Input value={configForm.values.overlay_status_poll_seconds} disabled={!!busy} onChange={(value) => configForm.setField("overlay_status_poll_seconds", value)} />
-          </Field>
-          <Switch checked={configForm.values.overlay_default_visible} label={t("panel.config.overlayDefaultVisible")} disabled={!!busy} onChange={(value) => configForm.setField("overlay_default_visible", value)} />
-          <Tip>{t("panel.config.overlayDefaultVisibleHelp")}</Tip>
-          <Switch checked={configForm.values.auto_start} label={t("panel.config.autoStart")} disabled={!!busy} onChange={(value) => configForm.setField("auto_start", value)} />
-          <Tip>{t("panel.config.autoStartHelp")}</Tip>
-          <Button tone="success" disabled={!!busy || !saveAction} onClick={saveConfig}>
-            {t("panel.actions.save")}
-          </Button>
+          <FormSection title={t("panel.config.sections.installation")}>
+            <Stack>
+              <Field label={t("panel.config.executable")} help={t("panel.config.executableHelp")}>
+                <Input value={configForm.values.executable_path} disabled={!!busy} onChange={(value) => configForm.setField("executable_path", value)} />
+              </Field>
+              <Field label={t("panel.config.development")} help={t("panel.config.developmentHelp")}>
+                <Input value={configForm.values.development_executable_path} disabled={!!busy} onChange={(value) => configForm.setField("development_executable_path", value)} />
+              </Field>
+            </Stack>
+          </FormSection>
+          <FormSection title={t("panel.config.sections.ipc")}>
+            <Stack>
+              <Field label={isWindows ? t("panel.config.pipe") : t("panel.config.socket")} help={isWindows ? t("panel.config.pipeHelp") : t("panel.config.socketHelp")}>
+                <Input value={configForm.values.pipe_name} disabled={!!busy} onChange={(value) => configForm.setField("pipe_name", value)} />
+              </Field>
+              <Field label={t("panel.config.pipeTimeout")}>
+                <Input value={configForm.values.pipe_timeout_seconds} disabled={!!busy} onChange={(value) => configForm.setField("pipe_timeout_seconds", value)} />
+              </Field>
+              <Field label={t("panel.config.probeTimeout")}>
+                <Input value={configForm.values.probe_timeout_seconds} disabled={!!busy} onChange={(value) => configForm.setField("probe_timeout_seconds", value)} />
+              </Field>
+              <Field label={t("panel.config.retryDelay")}>
+                <Input value={configForm.values.pipe_retry_delay_ms} disabled={!!busy} onChange={(value) => configForm.setField("pipe_retry_delay_ms", value)} />
+              </Field>
+            </Stack>
+          </FormSection>
+          <FormSection title={t("panel.config.sections.behavior")}>
+            <Stack>
+              <Field label={t("panel.config.overlayPoll")} help={t("panel.config.overlayPollHelp")}>
+                <Input value={configForm.values.overlay_status_poll_seconds} disabled={!!busy} onChange={(value) => configForm.setField("overlay_status_poll_seconds", value)} />
+              </Field>
+              <Switch checked={configForm.values.overlay_default_visible} label={t("panel.config.overlayDefaultVisible")} disabled={!!busy} onChange={(value) => configForm.setField("overlay_default_visible", value)} />
+              <Tip>{t("panel.config.overlayDefaultVisibleHelp")}</Tip>
+              <Switch checked={configForm.values.auto_start} label={t("panel.config.autoStart")} disabled={!!busy} onChange={(value) => configForm.setField("auto_start", value)} />
+              <Tip>{t("panel.config.autoStartHelp")}</Tip>
+            </Stack>
+          </FormSection>
+          <FormActions align="end">
+            <Button tone="success" disabled={!!busy || !saveAction} onClick={saveConfig}>
+              {t("panel.actions.save")}
+            </Button>
+          </FormActions>
         </Stack>
       </Card>
 

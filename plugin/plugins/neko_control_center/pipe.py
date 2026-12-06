@@ -27,10 +27,11 @@ LEGACY_PROTOCOL = "legacy-windows-v1"
 TAURI_PROTOCOL = "tauri-v1"
 KNOWN_PROTOCOLS = frozenset({LEGACY_PROTOCOL, TAURI_PROTOCOL})
 PROTOCOL_COMMANDS = {
-    LEGACY_PROTOCOL: frozenset({"state", "moduleRefresh", "checkUpdate"}),
+    LEGACY_PROTOCOL: frozenset({"state", "settings", "moduleRefresh", "checkUpdate"}),
     TAURI_PROTOCOL: frozenset(
         {
             "get_state",
+            "show_main_window",
             "check_updates",
             "set_overlay_visible",
             "open_overlay_settings",
@@ -743,6 +744,41 @@ class NamedPipeClient:
             transport="unix_socket" if platform_name != "windows" else "named_pipe",
             probed_at=_utc_now(),
             error_code="pipe_timeout",
+        )
+
+    async def wake(
+        self,
+        config: PipeConfig | None = None,
+        *,
+        native: NativeState | None = None,
+    ) -> CommandResult:
+        """Ask an attached center to show its main window without relaunching it."""
+
+        state = native if native is not None else await self.probe_state(config)
+        if state.protocol == TAURI_PROTOCOL:
+            command = "show_main_window"
+            value = None
+        elif state.protocol == LEGACY_PROTOCOL:
+            command = "settings"
+            value = {"page": ""}
+        else:
+            return CommandResult(False, "", error_code="unsupported", protocol=state.protocol)
+        if not state.available:
+            return CommandResult(
+                False,
+                command,
+                error_code=state.error_code or "unsupported",
+                protocol=state.protocol,
+            )
+        if native is not None and native.pipe_name:
+            config = replace(config or PipeConfig(), pipe_name=native.pipe_name)
+        return await self.send_command(
+            command,
+            value=value,
+            config=config,
+            protocol=state.protocol,
+            allowed_commands=(command,),
+            read_only=False,
         )
 
     async def send_command(

@@ -15,6 +15,7 @@ from plugin.plugins.neko_control_center.pipe import (
     LEGACY_PROTOCOL,
     TAURI_PROTOCOL,
     NamedPipeClient,
+    NativeState,
     PipeConfig,
     PipeError,
     UnixSocketTransport,
@@ -118,6 +119,85 @@ async def test_state_request_is_one_json_line_and_parses_display_version() -> No
     assert state.protocol == LEGACY_PROTOCOL
     assert state.protocol_version == 1
     assert transport.closed == [100]
+
+
+@pytest.mark.asyncio
+async def test_wake_probes_and_sends_tauri_show_main_window() -> None:
+    path = "/run/user/1000/neko-control-center.sock"
+    transport = FakeTransport({
+        path: [
+            tauri_response(),
+            {"version": 1, "ok": True, "value": None, "error": None},
+        ]
+    })
+    client = NamedPipeClient(transport, platform_name="linux")
+
+    result = await client.wake(PipeConfig(pipe_name=path, total_timeout_seconds=0.5, retry_delay_seconds=0))
+
+    assert result.ok is True
+    assert result.command == "show_main_window"
+    assert result.protocol == TAURI_PROTOCOL
+    assert [json.loads(line) for line in transport.writes] == [
+        {"version": 1, "command": "get_state", "value": None},
+        {"version": 1, "command": "show_main_window", "value": None},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_wake_sends_legacy_settings_page() -> None:
+    path = DEFAULT_PIPE_NAMES[1]
+    transport = FakeTransport({
+        DEFAULT_PIPE_NAMES[0]: [b"not-json\n"],
+        path: [{"success": True}],
+    })
+    client = NamedPipeClient(transport, platform_name="windows")
+    native = parse_native_state(state_response(), pipe_name=path, platform_name="windows")
+
+    result = await client.wake(native=native)
+
+    assert result.ok is True
+    assert result.command == "settings"
+    assert result.protocol == LEGACY_PROTOCOL
+    assert transport.opens == [path]
+    assert transport.writes == [b'{"version":1,"command":"settings","value":{"page":""}}\n']
+
+
+@pytest.mark.asyncio
+async def test_wake_never_replays_a_delivered_mutation() -> None:
+    path = "/run/user/1000/neko-control-center.sock"
+    transport = FakeTransport({path: [b"not-json\n"]})
+    client = NamedPipeClient(transport, platform_name="linux")
+    native = parse_native_state(tauri_response(), platform_name="linux")
+
+    result = await client.wake(
+        PipeConfig(pipe_name=path, total_timeout_seconds=0.5, retry_delay_seconds=0),
+        native=native,
+    )
+
+    assert result.ok is False
+    assert result.error_code == "protocol_error"
+    assert result.attempts == 1
+    assert transport.writes == [b'{"version":1,"command":"show_main_window","value":null}\n']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "native",
+    [
+        NativeState(False, protocol=LEGACY_PROTOCOL, error_code="pipe_timeout"),
+        NativeState(False, protocol=TAURI_PROTOCOL, error_code="pipe_timeout"),
+        NativeState(True, protocol="unknown"),
+    ],
+)
+async def test_wake_rejects_unavailable_or_unknown_protocol_without_writing(native: NativeState) -> None:
+    transport = FakeTransport({})
+    client = NamedPipeClient(transport, platform_name="windows")
+
+    result = await client.wake(native=native)
+
+    assert result.ok is False
+    assert transport.opens == []
+    assert transport.writes == []
 
 
 @pytest.mark.asyncio
