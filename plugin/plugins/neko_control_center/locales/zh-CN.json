@@ -82,6 +82,7 @@
   "panel.errors.pipeTimeout": "控制中心状态管道超时。",
   "panel.errors.protocolError": "控制中心返回了无法识别的协议响应。",
   "panel.errors.commandFailed": "控制中心命令失败。",
+  "panel.errors.modulesNotReady": "控制中心模块未在预期时间内就绪，请稍后重试。",
   "panel.errors.configUpdateFailed": "配置保存失败。",
   "panel.errors.openDirectoryFailed": "无法打开安装目录。",
   "panel.errors.openerUnavailable": "当前系统没有可用的目录打开工具。",

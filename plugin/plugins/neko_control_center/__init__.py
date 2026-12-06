@@ -6,6 +6,7 @@ import asyncio
 import os
 import shutil
 import sys
+import time
 from typing import Any
 
 from plugin.sdk.plugin import (
@@ -111,11 +112,17 @@ class NekoControlCenterPlugin(NekoPluginBase):
             bundled_executable_path=bundled,
         )
 
-    def _pipe_config(self) -> PipeConfig:
+    def _pipe_config(self, *, deadline: float | None = None) -> PipeConfig:
+        attempt_timeout = self._settings.pipe_timeout_seconds
+        total_timeout = self._settings.probe_timeout_seconds
+        if deadline is not None:
+            remaining = max(0.05, deadline - time.monotonic())
+            attempt_timeout = min(attempt_timeout, remaining)
+            total_timeout = min(total_timeout, remaining)
         return PipeConfig(
             pipe_name=self._settings.pipe_name,
-            attempt_timeout_seconds=self._settings.pipe_timeout_seconds,
-            total_timeout_seconds=self._settings.probe_timeout_seconds,
+            attempt_timeout_seconds=attempt_timeout,
+            total_timeout_seconds=total_timeout,
             retry_delay_seconds=self._settings.pipe_retry_delay_ms / 1000.0,
         )
 
@@ -163,9 +170,9 @@ class NekoControlCenterPlugin(NekoPluginBase):
         await self._reload_config()
         return Ok({"status": "reloaded"})
 
-    async def _safe_native_state(self) -> NativeState:
+    async def _safe_native_state(self, config: PipeConfig | None = None) -> NativeState:
         try:
-            return await self._pipe.probe_state(self._pipe_config())
+            return await self._pipe.probe_state(config or self._pipe_config())
         except Exception as exc:
             self.logger.warning("Control-center pipe probe failed: %s", type(exc).__name__)
             platform = current_platform()
@@ -195,7 +202,10 @@ class NekoControlCenterPlugin(NekoPluginBase):
         if not native.available:
             return ()
         if native.protocol == LEGACY_PROTOCOL:
-            return ("state", "settings", "moduleRefresh", "checkUpdate")
+            commands = ["state", "settings", "checkUpdate"]
+            if native.module_ready is not None:
+                commands.append("moduleRefresh")
+            return tuple(commands)
         if native.protocol != TAURI_PROTOCOL:
             return ()
         commands = ["get_state", "show_main_window", "check_updates", "test_notification", "get_system_metrics"]
@@ -209,6 +219,7 @@ class NekoControlCenterPlugin(NekoPluginBase):
         *,
         native: NativeState | None = None,
         value: Any = None,
+        config: PipeConfig | None = None,
     ):
         state = native or await self._safe_native_state()
         allowed = self._allowed_commands(state)
@@ -217,7 +228,7 @@ class NekoControlCenterPlugin(NekoPluginBase):
         result = await self._pipe.send_command(
             command,
             value=value,
-            config=self._pipe_config(),
+            config=config or self._pipe_config(),
             protocol=state.protocol,
             allowed_commands=allowed,
             read_only=command in {"check_updates", "get_system_metrics"},
@@ -304,14 +315,16 @@ class NekoControlCenterPlugin(NekoPluginBase):
         timeout=10.0,
     )
     async def start_center(self, **_):
-        native = await self._safe_native_state()
+        deadline = time.monotonic() + 8.0
+        native = await self._safe_native_state(self._pipe_config(deadline=deadline))
         if native.available:
-            wake = await self._pipe.wake(self._pipe_config(), native=native)
-            native = await self._safe_native_state()
+            wake = await self._pipe.wake(self._pipe_config(deadline=deadline), native=native)
+            native = await self._safe_native_state(self._pipe_config(deadline=deadline))
             state = await self._build_state(native)
             state["launch"] = None
             state["start_pending"] = False
             state["already_running"] = True
+            state["wake_requested"] = True
             state["wake"] = {
                 "ok": wake.ok,
                 "command": wake.command,
@@ -337,13 +350,14 @@ class NekoControlCenterPlugin(NekoPluginBase):
             return Err(SdkError("launch_failed"))
 
         if not native.available:
+            remaining = max(0.05, deadline - time.monotonic())
             short_config = PipeConfig(
                 pipe_name=self._settings.pipe_name,
-                attempt_timeout_seconds=min(self._settings.pipe_timeout_seconds, 0.5),
-                total_timeout_seconds=1.0,
+                attempt_timeout_seconds=min(self._settings.pipe_timeout_seconds, 0.5, remaining),
+                total_timeout_seconds=min(1.0, remaining),
                 retry_delay_seconds=0.15,
             )
-            await asyncio.sleep(0.35)
+            await asyncio.sleep(min(0.35, max(0.0, deadline - time.monotonic())))
             try:
                 native = await self._pipe.probe_state(short_config)
             except Exception as exc:
@@ -352,6 +366,8 @@ class NekoControlCenterPlugin(NekoPluginBase):
         state["launch"] = launched.as_dict() if launched is not None else None
         state["start_pending"] = not native.available
         state["already_running"] = False
+        state["wake_requested"] = False
+        state["launch_created"] = bool(launched and launched.launched)
         return Ok(state)
 
     @ui.action(id="reload_modules", label=tr("actions.reload_modules.label", default="重载模块"))
@@ -362,7 +378,20 @@ class NekoControlCenterPlugin(NekoPluginBase):
         timeout=10.0,
     )
     async def reload_modules(self, **_):
-        return await self._run_pipe_command("moduleRefresh")
+        deadline = time.monotonic() + 8.0
+        native = await self._safe_native_state(self._pipe_config(deadline=deadline))
+        config = self._pipe_config(deadline=deadline)
+        result = await self._run_pipe_command("moduleRefresh", native=native, config=config)
+        if result.is_err():
+            return result
+        while time.monotonic() < deadline:
+            native = await self._safe_native_state(self._pipe_config(deadline=deadline))
+            if native.module_ready is True:
+                payload = dict(result.value or {})
+                payload["module_ready"] = True
+                return Ok(payload)
+            await asyncio.sleep(min(0.25, max(0.0, deadline - time.monotonic())))
+        return Err(SdkError("modules_not_ready"))
 
     @ui.action(id="check_updates", label=tr("actions.check_updates.label", default="检查更新"))
     @plugin_entry(

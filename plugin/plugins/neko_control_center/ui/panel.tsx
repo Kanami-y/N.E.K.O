@@ -130,6 +130,7 @@ function errorMessage(err: unknown, t: (key: string) => string): string {
     protocol_error: "panel.errors.protocolError",
     unsupported: "panel.errors.actionUnavailable",
     command_failed: "panel.errors.commandFailed",
+    modules_not_ready: "panel.errors.modulesNotReady",
     config_update_failed: "panel.errors.configUpdateFailed",
     open_directory_failed: "panel.errors.openDirectoryFailed",
     opener_unavailable: "panel.errors.openerUnavailable",

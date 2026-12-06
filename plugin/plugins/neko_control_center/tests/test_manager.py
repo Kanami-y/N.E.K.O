@@ -58,6 +58,7 @@ async def test_start_uses_detached_popen_with_exe_directory(tmp_path: Path, monk
     status = await manager.start(ControlCenterConfig(executable_path=str(exe)))
 
     assert status.managed is True
+    assert status.launched is True
     assert status.pid == 4242
     assert status.executable == str(exe)
     assert calls[0].args == [str(exe)]
@@ -71,6 +72,9 @@ async def test_start_uses_detached_popen_with_exe_directory(tmp_path: Path, monk
         assert calls[0].kwargs["creationflags"] != 0
     else:
         assert calls[0].kwargs["start_new_session"] is True
+    repeated = await manager.start(ControlCenterConfig(executable_path=str(exe)))
+    assert repeated.managed is True
+    assert repeated.launched is False
 
 
 @pytest.mark.asyncio

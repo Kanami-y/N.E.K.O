@@ -8,7 +8,7 @@ An optional launcher, status panel, and safe IPC action surface for the standalo
 
 - 定位并启动用户已经安装的 Windows 控制中心或跨平台 Tauri 构建。
 - 通过 Windows 命名管道或 Unix domain socket 读取状态：版本、原生进程 PID、模块就绪状态、数据目录、模块错误、overlay 可见性和组件统计等。
-- 旧 Windows 协议只调用 `state`、`moduleRefresh`、`checkUpdate`；Tauri 协议只调用其已注册的命令。回退管道不再因名称而被永久禁用，但仍受协议 allowlist 约束。
+- 旧 Windows 协议只调用 `state`、`settings`、`moduleRefresh`、`checkUpdate`；Tauri 协议只调用其已注册的命令。回退管道不再因名称而被永久禁用，但仍受协议 allowlist 约束。
 - Tauri 支持时显示 overlay 状态，并可调用 `set_overlay_visible`、`open_overlay_settings`、`test_notification` 与 `get_system_metrics`；旧 Tauri 没有 overlay 时明确显示“不支持”。
 - 显示“由本插件启动”“附着到已有实例”“未探测到实例”三种模式。
 - 插件停止或重载时只释放插件的启动记录，不终止、不强杀控制中心；用户手动启动的实例始终不受影响。
@@ -93,7 +93,7 @@ Unix 默认使用当前运行时目录中的 `neko-control-center.sock`。两个
 
 状态探测是只读的：Windows 先发 `state`，失败后尝试 `get_state`；Unix 顺序相反。只有完整解析成功才确定协议：
 
-- `legacy-windows-v1`：严格保持旧响应校验，只允许 `state`、`moduleRefresh`、`checkUpdate`。
+- `legacy-windows-v1`：严格保持旧响应校验，只允许 `state`、`settings`、`moduleRefresh`、`checkUpdate`。
 - `tauri-v1`：要求 `{version:1,ok:true,value:{...},error:null}` 信封；`processId` 与 `moduleReady` 可为 `null`，overlay 可缺省。
 
 未识别、混合或格式错误的响应不会触发任何变更命令。协议请求与响应有大小限制，读取有超时与有限重试；已经送达的变更命令失败后不会重放。
@@ -135,5 +135,7 @@ python3 -m plugin.neko_plugin_cli.cli build neko_control_center
 ```bash
 python3 -m pytest -q plugin/plugins/neko_control_center/tests
 ```
+
+构建市场包时请使用已安装 `pyzmq` 与 `packaging` 的 Python 环境；`sync` 会生成空的 `vendor/`，若该目录存在，最终 `build` 前应删除它，以确保 `plugin.meta.json` 被重新生成并打入包内。
 
 发布到插件市场时，仓库名约定为 `n.e.k.o_plugin_neko_control_center`，发布标签为 `v<version>`。

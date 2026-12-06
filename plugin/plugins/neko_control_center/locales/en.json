@@ -82,6 +82,7 @@
   "panel.errors.pipeTimeout": "The control-center status pipe timed out.",
   "panel.errors.protocolError": "The control center returned an unrecognized protocol response.",
   "panel.errors.commandFailed": "The control-center command failed.",
+  "panel.errors.modulesNotReady": "Control-center modules did not become ready in time. Please try again.",
   "panel.errors.configUpdateFailed": "Could not save configuration.",
   "panel.errors.openDirectoryFailed": "Could not open the install folder.",
   "panel.errors.openerUnavailable": "No folder opener is available on this system.",

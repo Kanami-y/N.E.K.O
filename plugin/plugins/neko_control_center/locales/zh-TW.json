@@ -82,6 +82,7 @@
   "panel.errors.pipeTimeout": "控制中心狀態管道逾時。",
   "panel.errors.protocolError": "控制中心傳回無法識別的協定回應。",
   "panel.errors.commandFailed": "控制中心命令失敗。",
+  "panel.errors.modulesNotReady": "控制中心模組未在預期時間內就緒，請稍後重試。",
   "panel.errors.configUpdateFailed": "設定儲存失敗。",
   "panel.errors.openDirectoryFailed": "無法開啟安裝目錄。",
   "panel.errors.openerUnavailable": "目前系統沒有可用的目錄開啟工具。",

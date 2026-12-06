@@ -44,6 +44,7 @@ class ManagerStatus:
     executable: str | None
     source: str | None
     launched_at: str | None
+    launched: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -52,6 +53,7 @@ class ManagerStatus:
             "executable": self.executable,
             "source": self.source,
             "launched_at": self.launched_at,
+            "launched": self.launched,
         }
 
 
@@ -260,7 +262,14 @@ class ControlCenterManager:
             self._source = resolved.source
             self._launched_at = _utc_now()
             self._event("info", "center_launch_requested")
-            return self.status()
+            return ManagerStatus(
+                managed=True,
+                pid=process.pid,
+                executable=str(resolved.path),
+                source=resolved.source,
+                launched_at=self._launched_at,
+                launched=True,
+            )
         except Exception:
             self._event("error", "center_launch_failed")
             raise

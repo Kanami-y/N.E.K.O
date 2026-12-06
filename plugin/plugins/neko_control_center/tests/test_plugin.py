@@ -7,11 +7,13 @@ import re
 import tomllib
 from pathlib import Path
 
+import plugin.plugins.neko_control_center as center_module
 import pytest
 from plugin.plugins.neko_control_center import NekoControlCenterPlugin, OverlayVisibilityUpdate
 from plugin.plugins.neko_control_center.manager import ControlCenterManager
 from plugin.plugins.neko_control_center.pipe import DEFAULT_PIPE_NAMES, NamedPipeClient
 from test_pipe import FakeTransport, state_response, tauri_response
+from tests.fake_clock import patch_module_clock
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 
@@ -39,7 +41,7 @@ async def test_status_entry_reports_attached_native_state() -> None:
     assert state["native"]["native_process_id"] == 1234
     assert state["native"]["version"] == "5.4.0"
     assert state["capabilities"]["module_refresh"] is True
-    assert state["supported_pipe_commands"] == ["state", "settings", "moduleRefresh", "checkUpdate"]
+    assert state["supported_pipe_commands"] == ["state", "settings", "checkUpdate", "moduleRefresh"]
 
 
 @pytest.mark.asyncio
@@ -55,14 +57,14 @@ async def test_legacy_fallback_pipe_uses_protocol_allowlist() -> None:
     assert capabilities["native_state"] is True
     assert capabilities["module_refresh"] is True
     assert capabilities["check_update"] is True
-    assert result.value["supported_pipe_commands"] == ["state", "settings", "moduleRefresh", "checkUpdate"]
+    assert result.value["supported_pipe_commands"] == ["state", "settings", "checkUpdate", "moduleRefresh"]
 
 
 @pytest.mark.asyncio
 async def test_reload_modules_uses_existing_protocol_command() -> None:
     plugin = make_plugin()
     plugin._pipe = NamedPipeClient(
-        FakeTransport({DEFAULT_PIPE_NAMES[0]: [state_response(), {"success": True}]}),
+        FakeTransport({DEFAULT_PIPE_NAMES[0]: [state_response(), {"success": True}, state_response()]}),
         platform_name="windows",
     )
 
@@ -70,6 +72,7 @@ async def test_reload_modules_uses_existing_protocol_command() -> None:
 
     assert result.is_ok()
     assert result.value["command"] == "moduleRefresh"
+    assert result.value["module_ready"] is True
 
 
 @pytest.mark.asyncio
@@ -97,6 +100,7 @@ async def test_start_center_attaches_without_relaunching(monkeypatch) -> None:
     assert result.value["mode"] == "attached"
     assert result.value["launch"] is None
     assert result.value["already_running"] is True
+    assert result.value["wake_requested"] is True
     assert result.value["wake"]["ok"] is True
     assert result.value["wake"]["command"] == "settings"
     requests = [json.loads(line) for line in plugin._pipe._transport.writes]
@@ -300,6 +304,35 @@ async def test_tauri_does_not_offer_legacy_module_refresh() -> None:
 
     assert not result.is_ok()
     assert [json.loads(line)["command"] for line in transport.writes] == ["get_state"]
+
+
+@pytest.mark.asyncio
+async def test_unix_legacy_without_module_ready_does_not_offer_reload() -> None:
+    plugin = make_plugin()
+    response = state_response()
+    response["moduleReady"] = None
+    socket_path = "/run/user/1000/neko-control-center.sock"
+    transport = FakeTransport({socket_path: [response, response]})
+    plugin._settings.pipe_name = socket_path
+    plugin._pipe = NamedPipeClient(transport, platform_name="linux")
+
+    state = await plugin.status_entry()
+    result = await plugin.reload_modules()
+
+    assert state.is_ok()
+    assert "moduleRefresh" not in state.value["supported_pipe_commands"]
+    assert not result.is_ok()
+    assert [json.loads(line)["command"] for line in transport.writes] == ["get_state", "get_state"]
+
+
+def test_pipe_config_is_bounded_by_absolute_deadline(monkeypatch) -> None:
+    plugin = make_plugin()
+    patch_module_clock(monkeypatch, center_module, monotonic=lambda: 100.0)
+
+    config = plugin._pipe_config(deadline=100.25)
+
+    assert config.attempt_timeout_seconds <= 0.25
+    assert config.total_timeout_seconds <= 0.25
 
 
 @pytest.mark.asyncio
