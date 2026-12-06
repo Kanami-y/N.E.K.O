@@ -30,6 +30,8 @@ def main() -> None:
         runtime_names = [name for name in runtime.namelist() if not name.endswith("/")]
         if not runtime_names:
             raise SystemExit("portable runtime is empty")
+        roots = {name.split("/", 1)[0] for name in runtime_names}
+        archive_root = next(iter(roots)) + "/" if len(roots) == 1 else ""
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(args.output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as output:
             for info in package.infolist():
@@ -37,7 +39,8 @@ def main() -> None:
                     continue
                 output.writestr(info, package.read(info.filename))
             for name in runtime_names:
-                output.writestr(prefix + name, runtime.read(name))
+                relative = name[len(archive_root):] if archive_root else name
+                output.writestr(prefix + relative, runtime.read(name))
             manifest = {
                 "platform": "windows",
                 "source": args.portable_zip.name,
