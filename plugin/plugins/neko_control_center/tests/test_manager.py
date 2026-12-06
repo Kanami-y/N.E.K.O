@@ -209,6 +209,13 @@ def test_linux_discovers_user_local_appimage(tmp_path: Path) -> None:
     assert default_executable(env={"HOME": str(tmp_path)}, platform_name="linux") == appimage
 
 
+def test_linux_discovers_actual_product_name_appimage(tmp_path: Path) -> None:
+    appimage = tmp_path / "Applications" / f"{DEFAULT_PRODUCT_NAME}.AppImage"
+    appimage.parent.mkdir()
+    appimage.write_bytes(b"fake")
+    assert default_executable(env={"HOME": str(tmp_path)}, platform_name="linux") == appimage
+
+
 def test_macos_discovers_user_applications_bundle(tmp_path: Path) -> None:
     executable = tmp_path / "Applications" / "NekoControlCenter.app" / "Contents" / "MacOS" / "NekoControlCenter"
     executable.parent.mkdir(parents=True)
@@ -216,6 +223,21 @@ def test_macos_discovers_user_applications_bundle(tmp_path: Path) -> None:
     resolved = resolve_executable(ControlCenterConfig(), env={"HOME": str(tmp_path)}, platform_name="macos")
     assert resolved.path == executable
     assert resolved.source == "installed"
+
+
+def test_macos_discovers_actual_product_name_bundle_and_binary(tmp_path: Path) -> None:
+    executable = tmp_path / "Applications" / f"{DEFAULT_PRODUCT_NAME}.app" / "Contents" / "MacOS" / DEFAULT_PRODUCT_NAME
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"fake")
+    assert default_executable(env={"HOME": str(tmp_path)}, platform_name="macos") == executable
+    assert (
+        resolve_executable(
+            ControlCenterConfig(executable_path=str(executable.parents[2])),
+            env={"HOME": str(tmp_path)},
+            platform_name="macos",
+        ).path
+        == executable
+    )
 
 
 def test_macos_accepts_explicit_portable_app_binary(tmp_path: Path) -> None:

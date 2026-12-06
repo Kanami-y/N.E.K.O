@@ -31,12 +31,9 @@ PROTOCOL_COMMANDS = {
     TAURI_PROTOCOL: frozenset(
         {
             "get_state",
+            "get_capabilities",
             "show_main_window",
             "check_updates",
-            "set_overlay_visible",
-            "open_overlay_settings",
-            "test_notification",
-            "get_system_metrics",
         }
     ),
 }
@@ -138,23 +135,32 @@ def default_pipe_candidates(*, env: dict[str, str] | None = None, platform_name:
     if name == "windows":
         return DEFAULT_PIPE_NAMES
     environment = os.environ if env is None else env
-    if name == "macos":
-        # Darwin's libc sockaddr_un is 104 bytes including the NUL terminator.
-        private_tmp = environment.get("TMPDIR", "").strip()
-        if private_tmp:
-            directory = private_tmp
-        else:
-            import tempfile
 
-            directory = tempfile.gettempdir()
-        return (os.path.join(directory, UNIX_SOCKET_NAME),)
-    runtime = environment.get("XDG_RUNTIME_DIR", "").strip()
-    if runtime:
-        return (os.path.join(runtime, UNIX_SOCKET_NAME),)
+    def endpoint(directory: str) -> str | None:
+        if not os.path.isabs(directory):
+            return None
+        candidate = os.path.join(directory, UNIX_SOCKET_NAME)
+        # Rust's sockaddr_un limit is 104 bytes including the trailing NUL.
+        return candidate if len(os.fsencode(candidate)) < 104 else None
+
+    if name == "macos":
+        private_tmp = endpoint(environment.get("TMPDIR", "").strip())
+        if private_tmp is not None:
+            return (private_tmp,)
+        import tempfile
+
+        return (os.path.join(tempfile.gettempdir(), UNIX_SOCKET_NAME),)
+    runtime = endpoint(environment.get("XDG_RUNTIME_DIR", "").strip())
+    if runtime is not None:
+        return (runtime,)
     home = environment.get("HOME", "").strip()
-    if home:
-        return (os.path.join(home, ".cache", UNIX_SOCKET_NAME),)
-    return ()
+    cache = endpoint(os.path.join(home, ".cache")) if home else None
+    if cache is not None:
+        return (cache,)
+    import tempfile
+
+    directory = tempfile.gettempdir()
+    return (os.path.join(directory, UNIX_SOCKET_NAME),)
 
 
 class UnixSocketTransport:
@@ -279,6 +285,8 @@ class NativeState:
     protocol: str | None = None
     protocol_version: int | None = None
     overlay: dict[str, Any] | None = None
+    capabilities: dict[str, str] | None = None
+    ui_visible: bool | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -299,6 +307,8 @@ class NativeState:
             "protocol": self.protocol,
             "protocol_version": self.protocol_version,
             "overlay": self.overlay,
+            "capabilities": self.capabilities,
+            "ui_visible": self.ui_visible,
         }
 
     @property
@@ -311,6 +321,12 @@ class NativeState:
 
     def supports_command(self, command: str) -> bool:
         return self.available and command in PROTOCOL_COMMANDS.get(self.protocol or "", ())
+
+    def capability_status(self, capability_id: str) -> str | None:
+        if not self.capabilities:
+            return None
+        status = self.capabilities.get(capability_id)
+        return status if isinstance(status, str) else None
 
 
 @dataclass(frozen=True)
@@ -427,10 +443,31 @@ def _parse_overlay(value: Any) -> dict[str, Any] | None:
             "status": status,
             "component_count": component_count,
             "desktop_component_count": desktop_component_count,
-            "displays": [item for item in displays[:16] if isinstance(item, dict)] if isinstance(displays, list) else [],
+            "displays": [item for item in displays[:16] if isinstance(item, dict)]
+            if isinstance(displays, list)
+            else [],
         }
     )
     return overlay
+
+
+def parse_capabilities(value: Any) -> dict[str, str] | None:
+    """Read a Tauri get_state/get_capabilities report without inventing support."""
+
+    report = value.get("capabilities") if isinstance(value, dict) else None
+    if report is None and isinstance(value, dict):
+        report = value
+    if not isinstance(report, dict) or not isinstance(report.get("items"), list):
+        return None
+    capabilities: dict[str, str] = {}
+    for item in report["items"][:128]:
+        if not isinstance(item, dict):
+            continue
+        capability_id = item.get("id")
+        status = item.get("status")
+        if isinstance(capability_id, str) and capability_id and isinstance(status, str):
+            capabilities[capability_id] = status.lower()
+    return capabilities
 
 
 def _parse_legacy_state(
@@ -479,7 +516,9 @@ def _parse_tauri_state(response: dict[str, Any], *, details: dict[str, Any]) -> 
     if set(response) - {"version", "ok", "value", "error"}:
         return _invalid_state(
             details,
-            protocol_version=protocol_version if isinstance(protocol_version, int) and not isinstance(protocol_version, bool) else None,
+            protocol_version=protocol_version
+            if isinstance(protocol_version, int) and not isinstance(protocol_version, bool)
+            else None,
         )
     if not isinstance(protocol_version, int) or isinstance(protocol_version, bool) or protocol_version != 1:
         return _invalid_state(details, protocol_version=protocol_version if isinstance(protocol_version, int) else None)
@@ -492,7 +531,11 @@ def _parse_tauri_state(response: dict[str, Any], *, details: dict[str, Any]) -> 
         return _invalid_state(details, protocol=TAURI_PROTOCOL, protocol_version=1)
     if not ok:
         error = response.get("error")
-        if not isinstance(error, dict) or not isinstance(error.get("code"), str) or not isinstance(error.get("message"), str):
+        if (
+            not isinstance(error, dict)
+            or not isinstance(error.get("code"), str)
+            or not isinstance(error.get("message"), str)
+        ):
             return _invalid_state(details, protocol=TAURI_PROTOCOL, protocol_version=1)
         return _invalid_state(details, protocol=TAURI_PROTOCOL, protocol_version=1, message=error["message"])
     value = response.get("value")
@@ -501,15 +544,14 @@ def _parse_tauri_state(response: dict[str, Any], *, details: dict[str, Any]) -> 
     if not isinstance(value.get("settings"), dict):
         return _invalid_state(details, protocol=TAURI_PROTOCOL, protocol_version=1)
     process_id = value.get("processId")
-    if process_id is not None and (
-        not isinstance(process_id, int) or isinstance(process_id, bool) or process_id <= 0
-    ):
+    if process_id is not None and (not isinstance(process_id, int) or isinstance(process_id, bool) or process_id <= 0):
         return _invalid_state(details, protocol=TAURI_PROTOCOL, protocol_version=1)
     module_ready = value.get("moduleReady")
     if module_ready is not None and not isinstance(module_ready, bool):
         return _invalid_state(details, protocol=TAURI_PROTOCOL, protocol_version=1)
     overlay = _parse_overlay(value.get("overlay"))
     data_directory = value.get("dataDirectory", value.get("data_directory"))
+    ui_visible = value.get("uiVisible", value.get("ui_visible"))
     return NativeState(
         available=True,
         **details,
@@ -525,6 +567,8 @@ def _parse_tauri_state(response: dict[str, Any], *, details: dict[str, Any]) -> 
         protocol=TAURI_PROTOCOL,
         protocol_version=1,
         overlay=overlay,
+        capabilities=parse_capabilities(value.get("capabilities")),
+        ui_visible=ui_visible if isinstance(ui_visible, bool) else None,
     )
 
 
@@ -558,7 +602,11 @@ def _parse_command_response(
             return False, None, "protocol_error", None, "unknown"
         if set(response) - {"version", "ok", "value", "error"}:
             return False, None, "protocol_error", None, "unknown"
-        if not isinstance(response.get("version"), int) or isinstance(response.get("version"), bool) or response.get("version") != 1:
+        if (
+            not isinstance(response.get("version"), int)
+            or isinstance(response.get("version"), bool)
+            or response.get("version") != 1
+        ):
             return False, None, "protocol_error", None, "unknown"
         ok = response.get("ok")
         if not isinstance(ok, bool):

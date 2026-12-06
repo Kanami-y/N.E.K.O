@@ -25,6 +25,7 @@
   "panel.controls.note": "外掛程式停止或重新載入不會關閉控制中心；這裡沒有強制終止按鈕。",
   "panel.controls.nativePidNote": "原生 processId 是島 / 原生程序，不是 Center UI 程序。",
   "panel.actions.start": "啟動 / 喚醒",
+  "panel.actions.wake": "喚醒控制中心",
   "panel.actions.refresh": "重新整理狀態",
   "panel.actions.reloadModules": "重新載入模組",
   "panel.actions.checkUpdates": "檢查更新",

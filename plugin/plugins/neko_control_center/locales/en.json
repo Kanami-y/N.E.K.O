@@ -25,6 +25,7 @@
   "panel.controls.note": "Stopping or reloading the plugin does not close the control center; there is no force-stop button.",
   "panel.controls.nativePidNote": "The native processId is the island/native process, not the Center UI process.",
   "panel.actions.start": "Start / wake",
+  "panel.actions.wake": "Wake control center",
   "panel.actions.refresh": "Refresh status",
   "panel.actions.reloadModules": "Reload modules",
   "panel.actions.checkUpdates": "Check for updates",

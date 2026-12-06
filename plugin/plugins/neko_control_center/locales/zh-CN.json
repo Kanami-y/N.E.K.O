@@ -25,6 +25,7 @@
   "panel.controls.note": "插件停止或重载不会关闭控制中心；这里没有强制终止按钮。",
   "panel.controls.nativePidNote": "原生 processId 是岛 / 原生进程，不是 Center UI 进程。",
   "panel.actions.start": "启动 / 唤醒",
+  "panel.actions.wake": "唤醒控制中心",
   "panel.actions.refresh": "刷新状态",
   "panel.actions.reloadModules": "重载模块",
   "panel.actions.checkUpdates": "检查更新",

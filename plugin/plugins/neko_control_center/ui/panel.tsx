@@ -80,6 +80,8 @@ type CenterState = {
     module_errors?: Record<string, unknown> | unknown[]
     software_update?: unknown
     timers?: unknown
+    capabilities?: Record<string, string>
+    ui_visible?: boolean | null
   }
   executable?: string | null
   executable_exists?: boolean
@@ -89,6 +91,8 @@ type CenterState = {
   supported_pipe_commands?: string[]
   logs?: Array<{ time?: string; level?: string; message?: string }>
   start_pending?: boolean
+  wake_accepted?: boolean | null
+  ui_visible?: boolean | null
 }
 
 const defaultConfigForm = {
@@ -390,7 +394,7 @@ export default function NekoControlCenterPanel(props: PluginSurfaceProps<CenterS
           <Toolbar>
             <ToolbarGroup>
               <Button tone="primary" disabled={!!busy || !startAction || !capabilities.open_center} onClick={() => runAction("start_center")}>
-                {t("panel.actions.start")}
+                {safeState.running ? t("panel.actions.wake") : t("panel.actions.start")}
               </Button>
               <Button disabled={!!busy || !reloadAction || !capabilities.module_refresh} onClick={() => runAction("reload_modules", true)}>
                 {t("panel.actions.reloadModules")}

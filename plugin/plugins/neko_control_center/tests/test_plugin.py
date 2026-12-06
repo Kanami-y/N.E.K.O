@@ -6,14 +6,16 @@ import logging
 import re
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import plugin.plugins.neko_control_center as center_module
 import pytest
 from plugin.plugins.neko_control_center import NekoControlCenterPlugin, OverlayVisibilityUpdate
-from plugin.plugins.neko_control_center.manager import ControlCenterManager
-from plugin.plugins.neko_control_center.pipe import DEFAULT_PIPE_NAMES, NamedPipeClient
+from plugin.plugins.neko_control_center import manager as manager_module
+from plugin.plugins.neko_control_center.manager import ControlCenterManager, ManagerStatus
+from plugin.plugins.neko_control_center.pipe import DEFAULT_PIPE_NAMES, NamedPipeClient, PipeError
 from test_pipe import FakeTransport, state_response, tauri_response
-from tests.fake_clock import patch_module_clock
+from tests.fake_clock import patch_module_asyncio, patch_module_clock
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 
@@ -164,6 +166,120 @@ async def test_start_center_refreshes_state_and_reports_wake_failure(monkeypatch
     ]
 
 
+@pytest.mark.asyncio
+async def test_auto_start_attaches_to_running_native_without_popen(monkeypatch) -> None:
+    plugin = make_plugin()
+    plugin._settings.auto_start = True
+    plugin._pipe = NamedPipeClient(
+        FakeTransport({DEFAULT_PIPE_NAMES[0]: [state_response(), {"success": True}, state_response()]}),
+        platform_name="windows",
+    )
+
+    async def no_reload() -> None:
+        return None
+
+    def unexpected_popen(*args, **kwargs):
+        raise AssertionError("auto-start must not spawn an existing native center")
+
+    monkeypatch.setattr(plugin, "_reload_config", no_reload)
+    monkeypatch.setattr(manager_module.subprocess, "Popen", unexpected_popen)
+    result = await plugin.startup()
+
+    assert result.is_ok()
+    assert result.value["error"] is None
+    assert result.value["launch"] is None
+    assert result.value["status"] == "ready"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("platform_name", ["windows", "linux"])
+async def test_cold_start_reserves_budget_and_polls_until_ipc_ready(monkeypatch, platform_name: str) -> None:
+    plugin = make_plugin()
+    plugin._settings.pipe_timeout_seconds = 0.1
+    plugin._settings.probe_timeout_seconds = 8.0
+    plugin._settings.pipe_retry_delay_ms = 0
+    clock = [0.0]
+    started = [False]
+    starts: list[float] = []
+    status = ManagerStatus(True, 4321, "/fake/center", "configured", None, True)
+    path = DEFAULT_PIPE_NAMES[0] if platform_name == "windows" else "/run/user/1000/neko-control-center.sock"
+    plugin._settings.pipe_name = path
+    if platform_name == "windows":
+        transport = FakeTransport(
+            {
+                path: [state_response(), {"success": True}],
+            }
+        )
+    else:
+        transport = FakeTransport(
+            {
+                path: [tauri_response(), {"version": 1, "ok": True, "value": None, "error": None}],
+            }
+        )
+    plugin._pipe = NamedPipeClient(transport, platform_name=platform_name)
+    original_open = transport.wait_and_open
+
+    def open_after_start(pipe_name, timeout_seconds):
+        if not started[0] or clock[0] < 1.55:
+            raise PipeError("pipe_not_found")
+        return original_open(pipe_name, timeout_seconds)
+
+    transport.wait_and_open = open_after_start
+
+    async def start(_config):
+        started[0] = True
+        starts.append(clock[0])
+        return status
+
+    plugin._manager = SimpleNamespace(start=start, status=lambda: status, events=lambda: [])
+    patch_module_clock(monkeypatch, center_module, monotonic=lambda: clock[0])
+
+    async def advance(_delay):
+        clock[0] += 0.05
+
+    patch_module_asyncio(monkeypatch, center_module, sleep=advance)
+    original_probe = plugin._pipe.probe_state
+    timeouts: list[float] = []
+
+    async def slow_initial_probe(config):
+        timeouts.append(config.total_timeout_seconds)
+        if len(timeouts) == 1:
+            clock[0] += min(1.4, config.total_timeout_seconds)
+        return await original_probe(config)
+
+    monkeypatch.setattr(plugin._pipe, "probe_state", slow_initial_probe)
+    result = await plugin.start_center()
+
+    assert result.is_ok()
+    assert timeouts[0] <= 1.5
+    assert starts == [1.4]
+    assert len(timeouts) >= 3
+    assert clock[0] < 8.0
+    assert result.value["start_pending"] is False
+    assert result.value["wake_accepted"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("platform_name", ["windows", "linux"])
+async def test_cold_start_exited_process_is_launch_failed_not_pending(monkeypatch, platform_name: str) -> None:
+    plugin = make_plugin()
+    path = DEFAULT_PIPE_NAMES[0] if platform_name == "windows" else "/run/user/1000/neko-control-center.sock"
+    plugin._settings.pipe_name = path
+    plugin._pipe = NamedPipeClient(FakeTransport({path: [PipeError("pipe_not_found")]}), platform_name=platform_name)
+
+    async def start(_config):
+        return ManagerStatus(False, None, "/fake/center", "configured", None, True)
+
+    plugin._manager = SimpleNamespace(
+        start=start, status=lambda: ManagerStatus(False, None, None, None, None), events=lambda: []
+    )
+    result = await plugin.start_center()
+
+    assert not result.is_ok()
+    assert str(result.error) == "launch_failed"
+    assert all(json.loads(line)["command"] in {"state", "get_state"} for line in plugin._pipe._transport.writes)
+
+
 def test_sdk_entries_are_async() -> None:
     for name in (
         "startup",
@@ -261,12 +377,40 @@ async def test_tauri_status_exposes_overlay_and_protocol_capabilities() -> None:
     assert state["overlay"]["component_count"] == 3
     assert state["overlay"]["desktop_component_count"] == 1
     assert state["capabilities"]["module_refresh"] is False
-    assert state["capabilities"]["overlay_visibility"] is True
-    assert state["capabilities"]["open_overlay_settings"] is True
-    assert state["capabilities"]["test_notification"] is True
-    assert state["capabilities"]["system_metrics"] is True
+    assert state["capabilities"]["overlay_visibility"] is False
+    assert state["capabilities"]["open_overlay_settings"] is False
+    assert state["capabilities"]["test_notification"] is False
+    assert state["capabilities"]["system_metrics"] is False
     assert "moduleRefresh" not in state["supported_pipe_commands"]
     assert "checkUpdate" not in state["supported_pipe_commands"]
+    assert not {"set_overlay_visible", "open_overlay_settings", "test_notification", "get_system_metrics"} & set(
+        state["supported_pipe_commands"]
+    )
+
+
+@pytest.mark.asyncio
+async def test_tauri_capability_report_disables_unavailable_update(monkeypatch) -> None:
+    plugin = make_plugin()
+    response = tauri_response()
+    value = response["value"]
+    assert isinstance(value, dict)
+    value["capabilities"] = {"items": [{"id": "software_update", "status": "unavailable"}]}
+    path = "/run/user/1000/neko-control-center.sock"
+    transport = FakeTransport({path: [response]})
+    plugin._settings.pipe_name = path
+    plugin._pipe = NamedPipeClient(transport, platform_name="linux")
+    monkeypatch.setattr(plugin, "_executable_for_display", lambda: (None, False))
+
+    state = await plugin.status_entry()
+    update = await plugin.check_updates()
+
+    assert state.is_ok()
+    assert state.value["native"]["capabilities"] == {"software_update": "unavailable"}
+    assert state.value["capabilities"]["open_center"] is True
+    assert state.value["capabilities"]["check_update"] is False
+    assert "check_updates" not in state.value["supported_pipe_commands"]
+    assert not update.is_ok()
+    assert [json.loads(line)["command"] for line in transport.writes] == ["get_state"]
 
 
 @pytest.mark.asyncio
@@ -285,15 +429,14 @@ async def test_old_tauri_overlay_actions_are_unsupported_without_mutation() -> N
 
 
 @pytest.mark.asyncio
-async def test_tauri_overlay_action_sends_visibility_payload() -> None:
+async def test_unimplemented_tauri_overlay_action_never_writes() -> None:
     plugin, transport = make_tauri_plugin({"version": 1, "ok": True, "value": None, "error": None})
 
     result = await plugin.set_overlay_visible(OverlayVisibilityUpdate(visible=False))
 
-    assert result.is_ok()
-    assert result.value["command"] == "set_overlay_visible"
+    assert not result.is_ok()
     requests = [json.loads(line) for line in transport.writes]
-    assert requests[-1] == {"version": 1, "command": "set_overlay_visible", "value": {"visible": False}}
+    assert requests == [{"version": 1, "command": "get_state", "value": None}]
 
 
 @pytest.mark.asyncio
@@ -371,28 +514,29 @@ async def test_unknown_protocol_never_sends_mutation() -> None:
 
 
 @pytest.mark.asyncio
-async def test_missing_tauri_command_returns_explicit_failure() -> None:
-    plugin, transport = make_tauri_plugin({
-        "version": 1,
-        "ok": False,
-        "value": None,
-        "error": {"code": "unknown_command", "message": "missing"},
-    })
+async def test_unimplemented_tauri_command_never_reaches_wire() -> None:
+    plugin, transport = make_tauri_plugin(
+        {
+            "version": 1,
+            "ok": False,
+            "value": None,
+            "error": {"code": "unknown_command", "message": "missing"},
+        }
+    )
 
     result = await plugin.open_overlay_settings()
 
     assert not result.is_ok()
-    assert json.loads(transport.writes[-1])["command"] == "open_overlay_settings"
+    assert [json.loads(line)["command"] for line in transport.writes] == ["get_state"]
 
 
 @pytest.mark.asyncio
-async def test_tauri_system_metrics_entry_returns_command_value() -> None:
+async def test_unimplemented_tauri_system_metrics_never_reaches_wire() -> None:
     plugin, _ = make_tauri_plugin({"version": 1, "ok": True, "value": {"cpu_percent": 12}, "error": None})
 
     result = await plugin.get_system_metrics()
 
-    assert result.is_ok()
-    assert result.value["value"] == {"cpu_percent": 12}
+    assert not result.is_ok()
 
 
 def test_all_locales_have_matching_keys() -> None:

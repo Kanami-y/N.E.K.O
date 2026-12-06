@@ -34,6 +34,9 @@ from .manager import (
 )
 from .pipe import LEGACY_PROTOCOL, TAURI_PROTOCOL, NamedPipeClient, NativeState, PipeConfig
 
+ATTACH_PROBE_TIMEOUT_SECONDS = 1.5
+START_CENTER_TIMEOUT_SECONDS = 8.0
+
 
 class ConfigUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -142,13 +145,16 @@ class NekoControlCenterPlugin(NekoPluginBase):
         error_code: str | None = None
         if self._settings.auto_start:
             try:
-                launch = (await self._manager.start(self._manager_config())).as_dict()
-            except ExecutableNotFoundError:
-                error_code = "executable_not_found"
-                self.logger.warning("Control-center auto-start skipped: executable_not_found")
-            except OSError:
+                result = await self.start_center()
+                if result.is_ok():
+                    launch = result.value.get("launch")
+                    if result.value.get("wake_requested"):
+                        error_code = (result.value.get("wake") or {}).get("error")
+                else:
+                    error_code = str(result.error)
+            except Exception as exc:
                 error_code = "launch_failed"
-                self.logger.warning("Control-center auto-start failed: launch_failed")
+                self.logger.warning("Control-center auto-start failed: %s", type(exc).__name__)
         return Ok({"status": "ready", "launch": launch, "error": error_code})
 
     @lifecycle(id="shutdown")
@@ -208,9 +214,10 @@ class NekoControlCenterPlugin(NekoPluginBase):
             return tuple(commands)
         if native.protocol != TAURI_PROTOCOL:
             return ()
-        commands = ["get_state", "show_main_window", "check_updates", "test_notification", "get_system_metrics"]
-        if self._overlay_action_supported(native):
-            commands.extend(("set_overlay_visible", "open_overlay_settings"))
+        commands = ["get_state", "get_capabilities", "show_main_window"]
+        update_status = native.capability_status("software_update")
+        if update_status in {None, "supported", "degraded", "implemented", "based-on-platform"}:
+            commands.append("check_updates")
         return tuple(commands)
 
     async def _run_pipe_command(
@@ -285,7 +292,7 @@ class NekoControlCenterPlugin(NekoPluginBase):
                 "open_overlay_settings": "open_overlay_settings" in allowed_commands,
                 "test_notification": "test_notification" in allowed_commands,
                 "system_metrics": "get_system_metrics" in allowed_commands,
-                "open_center": executable_exists,
+                "open_center": executable_exists or native.available,
                 "open_install_directory": executable_exists,
                 "windows_modules": is_windows and native.protocol == LEGACY_PROTOCOL,
                 "windows_software_update": is_windows and "checkUpdate" in allowed_commands,
@@ -315,8 +322,9 @@ class NekoControlCenterPlugin(NekoPluginBase):
         timeout=10.0,
     )
     async def start_center(self, **_):
-        deadline = time.monotonic() + 8.0
-        native = await self._safe_native_state(self._pipe_config(deadline=deadline))
+        deadline = time.monotonic() + START_CENTER_TIMEOUT_SECONDS
+        attach_deadline = min(deadline, time.monotonic() + ATTACH_PROBE_TIMEOUT_SECONDS)
+        native = await self._safe_native_state(self._pipe_config(deadline=attach_deadline))
         if native.available:
             wake = await self._pipe.wake(self._pipe_config(deadline=deadline), native=native)
             native = await self._safe_native_state(self._pipe_config(deadline=deadline))
@@ -333,41 +341,52 @@ class NekoControlCenterPlugin(NekoPluginBase):
                 "error": wake.error_code,
                 "protocol": wake.protocol,
             }
+            state["wake_accepted"] = wake.ok
+            state["ui_visible"] = native.ui_visible if wake.ok else None
             if not wake.ok:
                 return Err(SdkError(wake.error_code or "wake_failed"))
             return Ok(state)
 
-        managed = self._manager.status()
-        launched = None
         try:
-            if not managed.managed:
-                launched = await self._manager.start(self._manager_config())
-            else:
-                launched = managed
+            launched = await self._manager.start(self._manager_config())
         except ExecutableNotFoundError:
             return Err(SdkError("executable_not_found"))
         except OSError:
             return Err(SdkError("launch_failed"))
 
-        if not native.available:
-            remaining = max(0.05, deadline - time.monotonic())
-            short_config = PipeConfig(
-                pipe_name=self._settings.pipe_name,
-                attempt_timeout_seconds=min(self._settings.pipe_timeout_seconds, 0.5, remaining),
-                total_timeout_seconds=min(1.0, remaining),
-                retry_delay_seconds=0.15,
-            )
-            await asyncio.sleep(min(0.35, max(0.0, deadline - time.monotonic())))
-            try:
-                native = await self._pipe.probe_state(short_config)
-            except Exception as exc:
-                self.logger.warning("Control-center post-launch probe failed: %s", type(exc).__name__)
+        # An 8-second Windows two-pipe probe must not consume the launch budget.
+        # Poll the remaining budget so a cold native process can create its IPC.
+        while True:
+            if not self._manager.status().managed:
+                return Err(SdkError("launch_failed"))
+            if time.monotonic() >= deadline:
+                break
+            poll_deadline = min(deadline, time.monotonic() + 0.5)
+            native = await self._safe_native_state(self._pipe_config(deadline=poll_deadline))
+            if native.available:
+                break
+            await asyncio.sleep(min(max(0.05, self._settings.pipe_retry_delay_ms / 1000.0), 0.15))
+
         state = await self._build_state(native)
         state["launch"] = launched.as_dict() if launched is not None else None
         state["start_pending"] = not native.available
         state["already_running"] = False
         state["wake_requested"] = False
         state["launch_created"] = bool(launched and launched.launched)
+        state["wake_accepted"] = None
+        state["ui_visible"] = None
+        if native.available:
+            wake = await self._pipe.wake(self._pipe_config(deadline=deadline), native=native)
+            state["wake"] = {
+                "ok": wake.ok,
+                "command": wake.command,
+                "pipe_name": wake.pipe_name,
+                "attempts": wake.attempts,
+                "error": wake.error_code,
+                "protocol": wake.protocol,
+            }
+            state["wake_accepted"] = wake.ok
+            state["ui_visible"] = native.ui_visible if wake.ok else None
         return Ok(state)
 
     @ui.action(id="reload_modules", label=tr("actions.reload_modules.label", default="重载模块"))
@@ -402,6 +421,10 @@ class NekoControlCenterPlugin(NekoPluginBase):
     )
     async def check_updates(self, **_):
         native = await self._safe_native_state()
+        if native.protocol == TAURI_PROTOCOL:
+            status = native.capability_status("software_update")
+            if status is not None and status not in {"supported", "degraded", "implemented", "based-on-platform"}:
+                return Err(SdkError("unsupported"))
         command = "check_updates" if native.protocol == TAURI_PROTOCOL else "checkUpdate"
         return await self._run_pipe_command(command, native=native)
 

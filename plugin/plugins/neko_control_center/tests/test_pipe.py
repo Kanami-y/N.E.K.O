@@ -20,6 +20,7 @@ from plugin.plugins.neko_control_center.pipe import (
     PipeError,
     UnixSocketTransport,
     default_pipe_candidates,
+    parse_capabilities,
     parse_native_state,
 )
 
@@ -84,7 +85,9 @@ def tauri_response(value: dict[str, object] | None = None) -> dict[str, object]:
     return {
         "version": 1,
         "ok": True,
-        "value": value if value is not None else {
+        "value": value
+        if value is not None
+        else {
             "version": "0.1.0",
             "settings": {},
             "processId": None,
@@ -124,12 +127,14 @@ async def test_state_request_is_one_json_line_and_parses_display_version() -> No
 @pytest.mark.asyncio
 async def test_wake_probes_and_sends_tauri_show_main_window() -> None:
     path = "/run/user/1000/neko-control-center.sock"
-    transport = FakeTransport({
-        path: [
-            tauri_response(),
-            {"version": 1, "ok": True, "value": None, "error": None},
-        ]
-    })
+    transport = FakeTransport(
+        {
+            path: [
+                tauri_response(),
+                {"version": 1, "ok": True, "value": None, "error": None},
+            ]
+        }
+    )
     client = NamedPipeClient(transport, platform_name="linux")
 
     result = await client.wake(PipeConfig(pipe_name=path, total_timeout_seconds=0.5, retry_delay_seconds=0))
@@ -146,10 +151,12 @@ async def test_wake_probes_and_sends_tauri_show_main_window() -> None:
 @pytest.mark.asyncio
 async def test_wake_sends_legacy_settings_page() -> None:
     path = DEFAULT_PIPE_NAMES[1]
-    transport = FakeTransport({
-        DEFAULT_PIPE_NAMES[0]: [b"not-json\n"],
-        path: [{"success": True}],
-    })
+    transport = FakeTransport(
+        {
+            DEFAULT_PIPE_NAMES[0]: [b"not-json\n"],
+            path: [{"success": True}],
+        }
+    )
     client = NamedPipeClient(transport, platform_name="windows")
     native = parse_native_state(state_response(), pipe_name=path, platform_name="windows")
 
@@ -384,20 +391,22 @@ async def test_command_without_known_protocol_never_writes_to_pipe() -> None:
 @pytest.mark.asyncio
 async def test_tauri_command_accepts_null_value_and_maps_unknown_command() -> None:
     path = "/run/user/1000/neko-control-center.sock"
-    transport = FakeTransport({
-        path: [
-            {"version": 1, "ok": True, "value": None, "error": None},
-            {"version": 1, "ok": False, "value": None, "error": {"code": "unknown_command", "message": "missing"}},
-        ]
-    })
+    transport = FakeTransport(
+        {
+            path: [
+                {"version": 1, "ok": True, "value": None, "error": None},
+                {"version": 1, "ok": False, "value": None, "error": {"code": "unknown_command", "message": "missing"}},
+            ]
+        }
+    )
     client = NamedPipeClient(transport, platform_name="linux")
     config = PipeConfig(pipe_name=path, total_timeout_seconds=0.5, retry_delay_seconds=0)
 
     success = await client.send_command(
-        "test_notification", config=config, protocol=TAURI_PROTOCOL, allowed_commands=("test_notification",)
+        "get_capabilities", config=config, protocol=TAURI_PROTOCOL, allowed_commands=("get_capabilities",)
     )
     failure = await client.send_command(
-        "open_overlay_settings", config=config, protocol=TAURI_PROTOCOL, allowed_commands=("open_overlay_settings",)
+        "check_updates", config=config, protocol=TAURI_PROTOCOL, allowed_commands=("check_updates",)
     )
 
     assert success.ok is True
@@ -412,6 +421,58 @@ def test_default_ipc_candidates_are_platform_specific() -> None:
     assert default_pipe_candidates(env={"XDG_RUNTIME_DIR": "/run/user/1000"}, platform_name="linux") == (
         "/run/user/1000/neko-control-center.sock",
     )
+
+
+@pytest.mark.parametrize("platform_name", ["linux", "macos"])
+def test_unix_candidates_ignore_relative_and_overlong_environment_paths(monkeypatch, platform_name: str) -> None:
+    monkeypatch.setattr("tempfile.gettempdir", lambda: "/tmp/control-center")
+    env = {"HOME": "/home/tester"}
+    if platform_name == "linux":
+        env["XDG_RUNTIME_DIR"] = "relative/runtime"
+        expected = "/home/tester/.cache/neko-control-center.sock"
+    else:
+        env["TMPDIR"] = "/" + "x" * 120
+        expected = "/tmp/control-center/neko-control-center.sock"
+    assert default_pipe_candidates(env=env, platform_name=platform_name) == (expected,)
+
+
+def test_unix_candidates_require_absolute_paths_before_temp_fallback(monkeypatch) -> None:
+    monkeypatch.setattr("tempfile.gettempdir", lambda: "/tmp/control-center")
+    assert default_pipe_candidates(
+        env={"HOME": "relative/home", "XDG_RUNTIME_DIR": "/" + "x" * 120},
+        platform_name="linux",
+    ) == ("/tmp/control-center/neko-control-center.sock",)
+    assert default_pipe_candidates(env={"TMPDIR": "relative/tmp"}, platform_name="macos") == (
+        "/tmp/control-center/neko-control-center.sock",
+    )
+
+
+def test_parse_tauri_capability_report_and_ui_visibility_without_fabrication() -> None:
+    response = tauri_response()
+    value = response["value"]
+    assert isinstance(value, dict)
+    value["uiVisible"] = False
+    value["capabilities"] = {
+        "platform": "linux",
+        "items": [
+            {"id": "software_update", "status": "unavailable", "detail": None},
+            {"id": "overlay", "status": "based-on-platform"},
+            {"id": "ignored", "status": None},
+        ],
+    }
+    state = parse_native_state(response, platform_name="linux")
+    assert state.capabilities == {"software_update": "unavailable", "overlay": "based-on-platform"}
+    assert state.capability_status("software_update") == "unavailable"
+    assert state.ui_visible is False
+    old_state = parse_native_state(tauri_response(), platform_name="linux")
+    assert old_state.capabilities is None
+    assert old_state.ui_visible is None
+
+
+def test_parse_direct_get_capabilities_report() -> None:
+    assert parse_capabilities({"platform": "linux", "items": [{"id": "overlay", "status": "supported"}]}) == {
+        "overlay": "supported"
+    }
     assert default_pipe_candidates(env={"TMPDIR": "/private/tmp/x"}, platform_name="macos") == (
         "/private/tmp/x/neko-control-center.sock",
     )

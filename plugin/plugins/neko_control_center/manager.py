@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_PRODUCT_NAME = "灵犀计划•部分•灵动岛N.E.K.O 控制中心"
+APP_BUNDLE_NAMES = (DEFAULT_PRODUCT_NAME, "NekoControlCenter")
+APP_EXECUTABLE_NAMES = (DEFAULT_PRODUCT_NAME, "NekoControlCenter", "neko-control-center")
 
 
 class ExecutableNotFoundError(RuntimeError):
@@ -93,39 +95,40 @@ def default_candidates(*, env: dict[str, str] | None = None, platform_name: str 
     home = _environment_path(home_value, environment)
     data_home = _environment_path(environment.get("XDG_DATA_HOME", str(home / ".local" / "share")), environment)
     if name == "macos":
-        executable = "Contents/MacOS/NekoControlCenter"
-        return (
-            Path("/Applications/NekoControlCenter.app") / executable,
-            home / "Applications" / "NekoControlCenter.app" / executable,
-            home / "Applications" / "NekoControlCenter" / "NekoControlCenter",
-            home / "Desktop" / "NekoControlCenter.app" / executable,
-            home / "Downloads" / "NekoControlCenter.app" / executable,
-            data_home / "NekoControlCenter" / "NekoControlCenter.app" / executable,
-            Path.cwd() / "NekoControlCenter.app" / executable,
+        bundles = (
+            Path("/Applications"),
+            home / "Applications",
+            home / "Desktop",
+            home / "Downloads",
+            data_home / "NekoControlCenter",
+            Path.cwd(),
         )
-    return (
-        Path("/usr/bin/neko-control-center"),
-        Path("/usr/bin/neko-control-center-app"),
-        Path("/opt/NekoControlCenter/neko-control-center"),
-        Path("/opt/NekoControlCenter/neko-control-center-app"),
-        Path("/opt/NekoControlCenter/NekoControlCenter"),
-        Path("/opt/neko-control-center/neko-control-center"),
-        Path("/opt/neko-control-center/neko-control-center-app"),
-        home / ".local" / "bin" / "neko-control-center",
-        home / ".local" / "bin" / "neko-control-center-app",
-        home / "Applications" / "NekoControlCenter.AppImage",
-        home / "Applications" / "neko-control-center-app.AppImage",
-        data_home / "NekoControlCenter" / "NekoControlCenter.AppImage",
-        data_home / "NekoControlCenter" / "neko-control-center-app.AppImage",
-        data_home / "NekoControlCenter" / "neko-control-center",
-        data_home / "NekoControlCenter" / "neko-control-center-app",
-        home / "NekoControlCenter" / "NekoControlCenter.AppImage",
-        home / "NekoControlCenter" / "neko-control-center-app.AppImage",
-        Path.cwd() / "NekoControlCenter.AppImage",
-        Path.cwd() / "neko-control-center-app.AppImage",
-        Path.cwd() / "neko-control-center",
-        Path.cwd() / "neko-control-center-app",
-    )
+        candidates = []
+        for directory in bundles:
+            for bundle_name in APP_BUNDLE_NAMES:
+                for executable_name in APP_EXECUTABLE_NAMES:
+                    candidates.append(directory / f"{bundle_name}.app" / "Contents" / "MacOS" / executable_name)
+        for executable_name in APP_EXECUTABLE_NAMES:
+            candidates.append(home / "Applications" / "NekoControlCenter" / executable_name)
+        return tuple(candidates)
+    appimage_names = (*APP_BUNDLE_NAMES, "neko-control-center-app")
+    candidates = [
+        Path("/usr/bin") / executable_name for executable_name in ("neko-control-center", "neko-control-center-app")
+    ]
+    for directory in (
+        Path("/opt/NekoControlCenter"),
+        Path("/opt/neko-control-center"),
+        home / ".local" / "bin",
+        data_home / "NekoControlCenter",
+        home / "NekoControlCenter",
+        Path.cwd(),
+    ):
+        for executable_name in (*APP_EXECUTABLE_NAMES, "neko-control-center-app"):
+            candidates.append(directory / executable_name)
+    for directory in (home / "Applications", data_home / "NekoControlCenter", home / "NekoControlCenter", Path.cwd()):
+        for appimage_name in appimage_names:
+            candidates.append(directory / f"{appimage_name}.AppImage")
+    return tuple(candidates)
 
 
 def default_executable(
@@ -180,7 +183,13 @@ def _configured_path(value: str, env: dict[str, str] | None) -> Path | None:
     try:
         path = _environment_path(value, os.environ if env is None else env)
         if path.suffix.lower() == ".app":
-            path = path / "Contents" / "MacOS" / "NekoControlCenter"
+            for executable_name in APP_EXECUTABLE_NAMES:
+                executable = path / "Contents" / "MacOS" / executable_name
+                if executable.is_file():
+                    path = executable
+                    break
+            else:
+                return None
         if path.name and path.is_file():
             return path
     except (OSError, ValueError, RuntimeError):
